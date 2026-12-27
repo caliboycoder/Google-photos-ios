@@ -65,6 +65,11 @@ static atomic_bool renderedFixture = NO;
 @end
 // Test hooks of GSBackupRequests.m: the upload memory in a scratch file.
 void GSBackupRequestsUseUploadedAssetsFile(NSURL *url);
+extern NSTimeInterval GSDestinationWaitSeconds;
+// The queue's destination account, and how many more requests still report the old one.
+static NSString *QueueSelected = @"test@example.com";
+static NSString *QueuePrevious;
+static NSInteger QueueLag;
 NSDictionary *GSBackupRequestsUploadedAsset(NSString *key);
 void GSBackupRequestsSetUploadedAsset(NSString *key, NSDictionary *entry);
 static NSURL *FreshUploadMemory(void) {
@@ -110,8 +115,15 @@ NSDictionary *GSEmbeddedRuntimeSnapshot(void) {
 }
 NSDictionary *GSRequest(NSDictionary *request, NSError **error) {
     assert(!NSThread.isMainThread);
-    if ([request[@"op"] isEqual:@"accounts"])
-        return @{@"selected" : @"test@example.com"};
+    if ([request[@"op"] isEqual:@"accounts"]) {
+        @synchronized(PHAsset.class) {
+            if (QueueLag > 0) {
+                QueueLag--;
+                return @{@"selected" : QueuePrevious};
+            }
+            return @{@"selected" : QueueSelected};
+        }
+    }
     if ([request[@"op"] isEqual:@"options"])
         return @{
             @"quality" : @"original",
@@ -565,12 +577,12 @@ static void CheckBackground(void) {
                [prior[@"nativePayloadBlocked"] unsignedIntegerValue] +
                    ([outcome isEqual:@"missing"] ? 1 : 0));
         // A stale reconciliation ID would keep blocking even after routing is disabled.
-        GSSetNativeRouting(NO, nil);
+        GSSetNativeRouting(NO);
         [[GMUUploadRequest new] startFetcher];
         [Request(GMUBackgroundAssetUploadRequest.class, primaryAccount.accountID)
             beginUploadMediaRequestWithFingerprint:@"plain"];
         assert(nativePayload == payload + 2);
-        GSSetNativeRouting(YES, @"test@example.com");
+        GSSetNativeRouting(YES);
     }
     remoteMatch = YES;
     backgroundFingerprintError = NO;
@@ -603,7 +615,7 @@ static void CheckOverlappingReconciliation(void) {
         Await(^BOOL {
             return nativeStarts == starts + 2;
         });
-        GSSetNativeRouting(NO, nil);
+        GSSetNativeRouting(NO);
         // A request that never registered must not remove another request's guard.
         [aborted cancel];
         [[GMUUploadRequest new] startFetcher];
@@ -623,7 +635,7 @@ static void CheckOverlappingReconciliation(void) {
         [[GMUUploadRequest new] startFetcher];
         assert(nativePayload == payload + 1);
         holdNativeCompletion = NO;
-        GSSetNativeRouting(YES, @"test@example.com");
+        GSSetNativeRouting(YES);
     }
     NSLog(@"PASS overlapping same-asset reconciliation, completion/cancellation ownership, late "
           @"callbacks and final guard cleanup");
@@ -665,12 +677,12 @@ int main(void) {
 
         GSInstallNativeRouting();
         assert(GSBackupRequestsAvailable() && GSNativeRoutingAvailable());
-        GSSetNativeRouting(NO, nil);
+        GSSetNativeRouting(NO);
         id plain = Request(GMUAssetUploadRequest.class,
                            [[GIPGaiaAccountID alloc] initWithGaiaID:@"fixture-user-A"]);
         [plain start];
         assert(nativeStarts == 1 && queued == 0);
-        GSSetNativeRouting(YES, @"test@example.com");
+        GSSetNativeRouting(YES);
         [[PHSBackupActionBehaviorImpl new] backupLocalAssets:@[ [PHAsset new] ]];
         id manual = lastManualRequest;
         [manual start];
@@ -690,11 +702,10 @@ int main(void) {
         assert(queued == 2 && failures == 1);
         // The failed check is recorded without account data.
         NSDictionary *why = GSBackupRequestsSnapshot()[@"lastMismatch"];
-        assert([why[@"routingAccountMatches"] boolValue] &&
-               ![why[@"backupAccountMatches"] boolValue]);
+        assert([why[@"signedIn"] boolValue] && ![why[@"backupAccountMatches"] boolValue]);
         assert([GSBackupRequestsSnapshot()[@"mismatchBackupAccount"] unsignedIntegerValue] == 1);
         assert(![why.description containsString:@"example.com"]);
-        // Google's sign-in email differs from the routing account only in letter case:
+        // Google's sign-in email differs from the queue's account only in letter case:
         // the same account, so it routes.
         GSFixtureSelectAccount(GSFixtureMakeAccount(@"fixture-user-A", @"Test@Example.COM"));
         id cased = Request(GMUAssetUploadRequest.class,
@@ -702,24 +713,56 @@ int main(void) {
         [cased start];
         Drain(5);
         assert(queued == 3 && failures == 1);
+        // Device log: the switch was turned on for one account, then Google Photos (and the
+        // queue) moved to another. Every automatic backup failed. The switch has no account
+        // of its own now, and a copy saved by an earlier build is ignored.
+        [NSUserDefaults.standardUserDefaults setObject:@"test@example.com"
+                                                forKey:@"dev.tqmane.gunshot.routeAccount"];
+        GSFixtureSelectAccount(otherAccount);
+        QueueSelected = @"other@example.com";
+        id moved = Request(GMUAssetUploadRequest.class, otherAccount.accountID);
+        [moved start];
+        Drain(6);
+        assert(queued == 4 && failures == 1);
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"dev.tqmane.gunshot.routeAccount"];
+        // Right after a switch the queue may not have the new account yet: wait for it.
+        QueuePrevious = @"test@example.com";
+        QueueLag = 1;
+        GSDestinationWaitSeconds = 5;
+        id early = Request(GMUAssetUploadRequest.class, otherAccount.accountID);
+        [early start];
+        Drain(7);
+        assert(queued == 5 && failures == 1 && QueueLag == 0);
+        // The queue's account is not the signed-in one: nothing is uploaded anywhere.
+        QueueSelected = @"test@example.com";
+        GSDestinationWaitSeconds = 0;
+        id other = Request(GMUAssetUploadRequest.class, otherAccount.accountID);
+        [other start];
+        Drain(8);
+        assert(queued == 5 && failures == 2);
+        why = GSBackupRequestsSnapshot()[@"lastMismatch"];
+        assert([why[@"destinationSet"] boolValue] && ![why[@"destinationMatches"] boolValue]);
+        assert([GSBackupRequestsSnapshot()[@"mismatchDestination"] unsignedIntegerValue] == 1);
+        assert(![why.description containsString:@"example.com"]);
+        GSDestinationWaitSeconds = 60;
         GSFixtureSelectAccount(primaryAccount);
         remoteMatch = NO;
         id missing = Request(GMUAssetUploadRequest.class,
                              [[GIPGaiaAccountID alloc] initWithGaiaID:@"fixture-user-A"]);
         [missing start];
-        Drain(6);
-        assert(queued == 4 && nativePayload == 0 && failures == 2);
+        Drain(9);
+        assert(queued == 6 && nativePayload == 0 && failures == 3);
         id live = Request(GMULivePhotoSingleUploadRequest.class,
                           [[GIPGaiaAccountID alloc] initWithGaiaID:@"fixture-user-A"]);
         [live start];
-        Drain(7);
-        assert(queued == 5 && successes == 5);
+        Drain(10);
+        assert(queued == 7 && successes == 7);
         id cancel = Request(GMUAssetUploadRequest.class,
                             [[GIPGaiaAccountID alloc] initWithGaiaID:@"fixture-user-A"]);
         [cancel start];
         [cancel cancel];
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
-        assert(queued == 5);
+        assert(queued == 7);
 #ifndef GS_TEST_LEGACY
         __block NSUInteger released = 0, denied = 0;
         ((void (*)(id, SEL, id, BOOL, BOOL, id, id, id, id))objc_msgSend)(
@@ -738,17 +781,17 @@ int main(void) {
                                                             });
         assert(released == 1 && denied == 2 && nativePayload == 0);
         NSDictionary *d = GSBackupRequestsSnapshot();
-        assert([d[@"nativeReconciled"] integerValue] == 4 &&
+        assert([d[@"nativeReconciled"] integerValue] == 6 &&
                [d[@"nativePayloadBlocked"] integerValue] == 3);
 #else
         NSDictionary *d = GSBackupRequestsSnapshot();
-        assert([d[@"nativeReconciled"] integerValue] == 4 &&
+        assert([d[@"nativeReconciled"] integerValue] == 6 &&
                [d[@"nativePayloadBlocked"] integerValue] == 1);
 #endif
         remoteMatch = YES;
         [[PHSActionsGridModel new] backupLocalAssets:@[ [PHAsset new] ]];
-        Drain(8);
-        assert(queued == 6 && successes == 6 && nativePayload == 0);
+        Drain(11);
+        assert(queued == 8 && successes == 8 && nativePayload == 0);
         // The native scheduler must wait for each configured condition, then hand off
         // without opening settings, spending retries, or starting native payloads.
         atomic_bool *conditions[] = {&online, &wifi, &charging, &paused};
@@ -897,7 +940,7 @@ int main(void) {
         PHAsset *legacy = [PHAsset new];
         legacy.localIdentifier = NSUUID.UUID.UUIDString;
         legacy.modificationDate = [NSDate dateWithTimeIntervalSince1970:3000];
-        NSString *legacyKey = [NSString stringWithFormat:@"%@\n%@\n%@", GSNativeRoutingAccount(),
+        NSString *legacyKey = [NSString stringWithFormat:@"%@\n%@\n%@", @"test@example.com",
                                                          @"original", legacy.localIdentifier];
         GSBackupRequestsSetUploadedAsset(
             legacyKey, @{
@@ -936,7 +979,7 @@ int main(void) {
         edited.modificationDate = [NSDate dateWithTimeIntervalSince1970:5000];
         fixtureFingerprint = [GMUFingerprint new];
         fixtureFingerprint.sha1HexDigest = @"fc6d9350c6f3ecaeb748f046e85bfedb1d71c793";
-        NSString *editedKey = [NSString stringWithFormat:@"%@\n%@\n%@", GSNativeRoutingAccount(),
+        NSString *editedKey = [NSString stringWithFormat:@"%@\n%@\n%@", @"test@example.com",
                                                          @"original", edited.localIdentifier];
         exported = exports;
         before = queued;

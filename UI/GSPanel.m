@@ -1411,7 +1411,7 @@ static const NSUInteger GSHistoryShown = 100;
 }
 - (void)toggleNativeRouting {
     if (GSNativeRoutingEnabled()) {
-        GSSetNativeRouting(NO, nil);
+        GSSetNativeRouting(NO);
         [self reloadTablePreservingPosition];
         return;
     }
@@ -1444,7 +1444,7 @@ static const NSUInteger GSHistoryShown = 100;
     [a addAction:[UIAlertAction actionWithTitle:GSL(@"Enable")
                                           style:UIAlertActionStyleDefault
                                         handler:^(UIAlertAction *action) {
-                                            GSSetNativeRouting(YES, account);
+                                            GSSetNativeRouting(YES);
                                             [self reloadTablePreservingPosition];
                                         }]];
     [self sheet:a];

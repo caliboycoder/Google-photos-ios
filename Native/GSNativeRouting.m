@@ -11,7 +11,6 @@
 // Explicit backup UI actions shared by the audited host profiles.
 static BOOL GSInstalled;
 static NSString *const GSEnabledKey = @"dev.tqmane.gunshot.routeManualBackup";
-static NSString *const GSAccountKey = @"dev.tqmane.gunshot.routeAccount";
 static void (*GSBackupOriginal)(id, SEL, id);
 static void (*GSGridBackupOriginal)(id, SEL, id);
 static dispatch_queue_t GSImportQueue;
@@ -56,20 +55,21 @@ BOOL GSNativeRoutingEnabled(void) {
     return GSNativeRoutingAvailable() &&
            [NSUserDefaults.standardUserDefaults boolForKey:GSEnabledKey];
 }
-NSString *GSNativeRoutingAccount(void) {
-    return [NSUserDefaults.standardUserDefaults stringForKey:GSAccountKey];
-}
-void GSSetNativeRouting(BOOL enabled, NSString *account) {
-    [NSUserDefaults.standardUserDefaults setObject:account ?: @"" forKey:GSAccountKey];
+void GSSetNativeRouting(BOOL enabled) {
     [NSUserDefaults.standardUserDefaults setBool:enabled && GSNativeRoutingAvailable()
                                           forKey:GSEnabledKey];
+}
+NSString *GSDestinationFor(id selected, NSString *email) {
+    return [selected isKindOfClass:NSString.class] && [selected length] && email.length &&
+                   [selected caseInsensitiveCompare:email] == NSOrderedSame
+               ? selected
+               : nil;
 }
 // Called on the import worker, including after potentially slow iCloud export.
 static BOOL GSImportAuthorized(NSString *account, NSString *identity) {
     __block BOOL authorized = NO;
     dispatch_sync(dispatch_get_main_queue(), ^{
-        authorized = GSNativeRoutingEnabled() && [GSNativeRoutingAccount() isEqual:account] &&
-                     GSNativeIdentityMatches(identity);
+        authorized = GSNativeRoutingEnabled() && GSNativeIdentityMatches(identity);
     });
     return authorized && [GSRequest(@{@"op" : @"accounts"}, nil)[@"selected"] isEqual:account];
 }
@@ -115,12 +115,12 @@ static void GSRoute(id localAssets) {
                        0);
         return;
     }
-    NSString *account = [GSNativeRoutingAccount() copy];
     NSArray *selection = [assets copy];
     dispatch_async(dispatch_get_main_queue(), ^{
         NSDictionary *native = GSNativeAccountSummary();
         NSString *identity = native[@"identifier"];
-        if (![account isEqual:native[@"email"]] || !GSNativeIdentityMatches(identity)) {
+        NSString *email = native[@"email"];
+        if (!email.length || !GSNativeIdentityMatches(identity)) {
             GSImportResult(@"The signed-in account does not match the upload destination.", 0);
             return;
         }
@@ -128,9 +128,10 @@ static void GSRoute(id localAssets) {
             @autoreleasepool {
                 NSError *error = nil;
                 NSDictionary *accounts = GSRequest(@{@"op" : @"accounts"}, &error);
-                if (!account.length || ![accounts[@"selected"] isEqual:account]) {
-                    GSImportResult(
-                        @"The destination has changed. Check the backup integration settings.", 0);
+                NSString *account = GSDestinationFor(accounts[@"selected"], email);
+                if (!account) {
+                    GSImportResult(@"The signed-in account does not match the upload destination.",
+                                   0);
                     return;
                 }
                 NSDictionary *options = GSRequest(@{@"op" : @"options"}, &error);

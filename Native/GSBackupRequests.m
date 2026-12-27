@@ -20,7 +20,6 @@
 @property (atomic) BOOL finished;
 @property (atomic) double progress;
 @property (atomic, copy) NSString *jobID;
-@property (nonatomic, copy) NSString *account;
 // SSO userID string; native request credentials.accountID is a separate object.
 @property (nonatomic, copy) NSString *identityIdentifier;
 @property (nonatomic, copy) NSString *localID;
@@ -319,8 +318,46 @@ static BOOL GSCanPrepare(NSDictionary *options) {
 }
 static BOOL GSStillAuthorized(GSBackupTransfer *transfer) {
     return !transfer.cancelled && GSNativeRoutingEnabled() &&
-           [GSNativeRoutingAccount() isEqual:transfer.account] &&
            GSNativeIdentityMatches(transfer.identityIdentifier);
+}
+// After the Google Photos account changes, the queue selects it once its sign-in is
+// verified (GSAccountConnection). A backup request arriving first waits this long.
+NSTimeInterval GSDestinationWaitSeconds = 60;
+static void GSRecordMismatch(NSDictionary *why, NSString *kind) {
+    @synchronized(GSLock) {
+        GSLastMismatch = why;
+    }
+    GSCount(@"accountMismatch");
+    GSCount(kind);
+}
+// The queue's destination account when it is the signed-in one, or nil. The destination
+// is read when it is needed, never from a copy saved earlier: a stale copy failed every
+// automatic backup while manual uploads kept working. Runs off main.
+static NSString *GSWaitForDestination(GSBackupTransfer *transfer, NSString *email) {
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:GSDestinationWaitSeconds];
+    id selected = nil;
+    while (!transfer.cancelled) {
+        @autoreleasepool {
+            selected = GSRequest(@{@"op" : @"accounts"}, nil)[@"selected"];
+            NSString *destination = GSDestinationFor(selected, email);
+            if (destination)
+                return destination;
+            if (deadline.timeIntervalSinceNow <= 0)
+                break;
+            [NSThread sleepForTimeInterval:1];
+        }
+    }
+    if (!transfer.cancelled)
+        GSRecordMismatch(
+            @{
+                @"signedIn" : @YES,
+                @"destinationSet" :
+                    @([selected isKindOfClass:NSString.class] && [selected length] > 0),
+                @"destinationMatches" : @NO,
+                @"backupAccountMatches" : @YES
+            },
+            @"mismatchDestination");
+    return nil;
 }
 // Locked Folder media lives in Google Photos' encrypted store, not PhotoKit. Pixel
 // cannot commit into the server-side Locked Folder and must never publish it to the
@@ -403,21 +440,15 @@ static void GSStart(id request, SEL selector, IMP original) {
         GSCount(@"videoIntercepted");
     dispatch_async(dispatch_get_main_queue(), ^{
         NSDictionary *account = GSNativeAccountSummary();
-        NSString *destination = GSNativeRoutingAccount();
         if (transfer.cancelled)
             return;
         NSString *email = account[@"email"];
-        // Email addresses are case-insensitive; Google and the queue may differ in case.
-        BOOL routingAccount = destination.length && email.length &&
-                              [destination caseInsensitiveCompare:email] == NSOrderedSame;
         id requestID = GSPhotosGetObject(GSPhotosGetObject(request, @"credentials"), @"accountID");
         BOOL backupAccount = GSNativeAccountMatches(requestID);
-        if (!routingAccount || !backupAccount) {
+        if (!account || !backupAccount) {
             id viewingID = GSNativeViewingAccountID();
             NSDictionary *why = @{
                 @"signedIn" : @(account != nil),
-                @"routingAccountSet" : @(destination.length > 0),
-                @"routingAccountMatches" : @(routingAccount),
                 @"backupAccountMatches" : @(backupAccount),
                 @"requestAccountIDClass" : requestID ? NSStringFromClass([requestID class])
                                                      : @"nil",
@@ -427,24 +458,22 @@ static void GSStart(id request, SEL selector, IMP original) {
                     @(requestID && viewingID &&
                       [[requestID description] isEqualToString:[viewingID description]])
             };
-            @synchronized(GSLock) {
-                GSLastMismatch = why;
-            }
-            GSCount(@"accountMismatch");
-            GSCount(!account          ? @"mismatchNotSignedIn"
-                    : !routingAccount ? @"mismatchRoutingAccount"
-                                      : @"mismatchBackupAccount");
+            GSRecordMismatch(why, !account ? @"mismatchNotSignedIn" : @"mismatchBackupAccount");
             GSFail(request, 2);
             return;
         }
-        transfer.account = destination;
         transfer.identityIdentifier = account[@"identifier"];
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            NSString *destination = GSWaitForDestination(transfer, email);
+            if (!destination) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (!transfer.cancelled)
+                        GSFail(request, 2);
+                });
+                return;
+            }
             NSError *error = nil;
-            NSDictionary *accounts = GSRequest(@{@"op" : @"accounts"}, &error);
-            NSDictionary *options = error ? nil : GSRequest(@{@"op" : @"options"}, &error);
-            if (![accounts[@"selected"] isEqual:destination])
-                error = [NSError errorWithDomain:@"GoToHP.Backup" code:2 userInfo:nil];
+            NSDictionary *options = GSRequest(@{@"op" : @"options"}, &error);
             NSDate *prepareDeadline = [NSDate dateWithTimeIntervalSinceNow:24 * 60 * 60];
             while (!error && !transfer.cancelled && !GSCanPrepare(options) &&
                    prepareDeadline.timeIntervalSinceNow > 0) {

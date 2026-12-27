@@ -116,7 +116,7 @@ int main(void) {
         version = GSFixtureVersion;
         GSInstallNativeRouting();
         assert(GSNativeRoutingAvailable());
-        GSSetNativeRouting(NO, nil);
+        GSSetNativeRouting(NO);
         PHSBackupActionBehaviorImpl *behavior = [PHSBackupActionBehaviorImpl new];
         PHSActionsGridModel *grid = [PHSActionsGridModel new];
         PHSLocalAsset *local = [PHSLocalAsset new];
@@ -124,7 +124,10 @@ int main(void) {
         [behavior backupLocalAssets:@[ local ]];
         [grid backupLocalAssets:@[ local ]];
         assert(originalCount == 2 && importedCount == 0);
-        GSSetNativeRouting(YES, @"destination@example.com");
+        // A destination saved by an earlier build is ignored: the queue's account decides.
+        [NSUserDefaults.standardUserDefaults setObject:@"old@example.com"
+                                                forKey:@"dev.tqmane.gunshot.routeAccount"];
+        GSSetNativeRouting(YES);
         [behavior backupLocalAssets:@[ local ]];
         Drain(1, 0);
         assert(importedCount == 1 && originalCount == 2 &&
@@ -160,7 +163,7 @@ int main(void) {
         [behavior backupLocalAssets:@[ local ]];
         Drain(5, 4);
         assert(!GSNativeRoutingSnapshot()[@"lastError"]);
-        // Changing the identity, selected account, destination, or toggle during
+        // Changing the identity, selected account, or toggle during
         // PhotoKit export must not import even the first asset (nor later assets).
         NSArray *changes = @[
             ^{
@@ -173,17 +176,14 @@ int main(void) {
                 selected = @"other@example.com";
             },
             ^{
-                GSSetNativeRouting(YES, @"other@example.com");
-            },
-            ^{
-                GSSetNativeRouting(NO, nil);
+                GSSetNativeRouting(NO);
             }
         ];
         NSUInteger failed = 4;
         for (void (^change)(void) in changes) {
             identity = @"native-destination";
             selected = @"destination@example.com";
-            GSSetNativeRouting(YES, selected);
+            GSSetNativeRouting(YES);
             duringExport = change;
             [behavior backupLocalAssets:@[ local, local.phAsset ]];
             Drain(5, ++failed);
@@ -193,7 +193,7 @@ int main(void) {
         duringExport = nil;
         identity = @"native-destination";
         selected = @"destination@example.com";
-        GSSetNativeRouting(YES, selected);
+        GSSetNativeRouting(YES);
         [grid backupLocalAssets:@[ local ]];
         Drain(6, failed);
         assert(!GSNativeRoutingSnapshot()[@"lastError"]);
@@ -203,9 +203,10 @@ int main(void) {
         [behavior backupLocalAssets:@[ local ]];
         Drain(6, ++failed);
         assert(!exportDirectory);
-        GSSetNativeRouting(NO, nil);
+        GSSetNativeRouting(NO);
         [behavior backupLocalAssets:@[ local ]];
         assert(originalCount == 3 && importedCount == 6);
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"dev.tqmane.gunshot.routeAccount"];
         NSLog(@"PASS silent manual import, batch, original policy, account binding, invalid/locked "
               @"assets, partial locked selection, export failure, recovery and no native fallback");
         return 0;
