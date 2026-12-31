@@ -57,7 +57,7 @@
 | **サイドロード / TrollStore / LiveContainer** | `gotohp-tweak-jailed.deb`<br>`GunshotJailed.dylib` | Google フォトアプリ内蔵で動作（アプリを前面で開いている間にアップロード） |
 
 > [!TIP]
-> このフォークは `GunshotJailed.dylib` を [Releases](https://github.com/caliboycoder/revanced-photos-ios/releases)（[GitHub Actions](https://github.com/caliboycoder/revanced-photos-ios/actions) でビルド）で公開しています。Sideloadly / TrollStore の手順で使う `gotohp-tweak-jailed.deb` は [上流](https://github.com/tqmane/gunshot/releases) で公開されています。
+> このフォークは `GunshotJailed.dylib` を [Releases](https://github.com/caliboycoder/Google-photos-ios/releases)（[GitHub Actions](https://github.com/caliboycoder/Google-photos-ios/actions) でビルド）で公開しています。Sideloadly / TrollStore の手順で使う `gotohp-tweak-jailed.deb` は [上流](https://github.com/tqmane/gunshot/releases) で公開されています。
 
 ---
 
@@ -129,7 +129,7 @@
 
 ## 💬 コミュニティ
 
-このフォークの不具合は [GitHub Issues](https://github.com/caliboycoder/revanced-photos-ios/issues) に報告してください。
+このフォークの不具合は [GitHub Issues](https://github.com/caliboycoder/Google-photos-ios/issues) に報告してください。
 
 ---
 

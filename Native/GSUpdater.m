@@ -12,7 +12,7 @@
 #ifndef GS_COMMIT_TIME
 #define GS_COMMIT_TIME 0
 #endif
-static NSString *const GSRepository = @"caliboycoder/revanced-photos-ios";
+static NSString *const GSRepository = @"caliboycoder/Google-photos-ios";
 static NSString *const GSLastResultKey = @"dev.revancedphotos.updater.lastResult";
 static NSString *const GSLastCheckKey = @"dev.revancedphotos.updater.lastCheck";
 static const long long GSMaxMetaBytes = 64 * 1024;

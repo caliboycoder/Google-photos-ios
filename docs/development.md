@@ -23,8 +23,8 @@ Gunshot (Pixel for iOS) のローカル開発環境構築、ビルド、テス�
 サブモジュール（`GotohpCore/upstream` 等）を含めてクローンします。
 
 ```sh
-git clone --recurse-submodules https://github.com/caliboycoder/revanced-photos-ios.git
-cd revanced-photos-ios
+git clone --recurse-submodules https://github.com/caliboycoder/Google-photos-ios.git
+cd Google-photos-ios
 ```
 
 ---

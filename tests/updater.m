@@ -121,7 +121,7 @@ int main(int argc, char **argv) {
         assert(!GSLooksLikeDylib([NSURL fileURLWithPath:@(argv[0])])); // executable
         if (argc > 1)
             assert(GSLooksLikeDylib([NSURL fileURLWithPath:@(argv[1])]));
-        NSString *base = @"https://github.com/caliboycoder/revanced-photos-ios/releases/";
+        NSString *base = @"https://github.com/caliboycoder/Google-photos-ios/releases/";
         NSString *page = [base stringByAppendingFormat:@"tag/%@", GSPinnedTag()];
         NSString *meta =
             [base stringByAppendingFormat:@"download/%@/release-meta.json", GSPinnedTag()];
