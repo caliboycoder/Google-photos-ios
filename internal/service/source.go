@@ -27,6 +27,7 @@ type librarySource interface {
 	List(context.Context, func(backend.GunshotLibraryItem)) error
 	DownloadLinks(context.Context, string) ([]backend.GunshotDownloadLink, string, error)
 	Download(context.Context, string, io.Writer, int64, func(int64, int64)) (int64, error)
+	FindByHash([]byte) (string, error)
 }
 
 // openLibrary reads a signed-in account's library; tests replace it.
@@ -43,29 +44,43 @@ const (
 
 var sourceKinds = []string{"photo", "live", "video"}
 
+// sourceCheck says what a downloaded file's hash agrees with.
+type sourceCheck struct {
+	// Hashes: the listing's hashes the file matches ("first", "second", "key").
+	Hashes []string `json:"hashes,omitempty"`
+	// Google: what Google answers for these exact bytes: "this item", "another item",
+	// "not found" or "lookup failed".
+	Google string `json:"google,omitempty"`
+	Match  bool   `json:"match"`
+}
+
 type sourceAttempt struct {
+	sourceCheck
 	Field string `json:"field"`
 	Bytes int64  `json:"bytes"`
 	Type  string `json:"type,omitempty"`
-	Match bool   `json:"match"`
+	Brand string `json:"brand,omitempty"`
 	Error string `json:"error,omitempty"`
 }
 
 type sourceEntry struct {
+	sourceCheck
 	Ext   string `json:"ext"`
 	Bytes int64  `json:"bytes"`
-	Match bool   `json:"match"`
 }
 
 type sourceSample struct {
-	Kind     string          `json:"kind"`
-	Ext      string          `json:"ext"`
-	Size     int64           `json:"size"`
-	Taken    int64           `json:"taken"`
-	Origin   int             `json:"origin"`
-	Location bool            `json:"location"`
-	Original bool            `json:"original"`
-	Hash     bool            `json:"hash"`
+	Kind     string `json:"kind"`
+	Ext      string `json:"ext"`
+	Size     int64  `json:"size"`
+	Taken    int64  `json:"taken"`
+	Origin   int    `json:"origin"`
+	Location bool   `json:"location"`
+	Original bool   `json:"original"`
+	Hash     bool   `json:"hash"`
+	// Agree: which of the listing's hashes are equal to each other.
+	Agree    string          `json:"agree"`
+	Place    string          `json:"place,omitempty"`
 	Matched  bool            `json:"matched"`
 	File     string          `json:"file,omitempty"`
 	Attempts []sourceAttempt `json:"attempts"`
@@ -182,8 +197,47 @@ func fileType(head []byte) string {
 	return "unknown"
 }
 
+// checkSum compares a hash with the listing's and asks Google about it.
+func checkSum(library librarySource, item *backend.GunshotLibraryItem, sum []byte) sourceCheck {
+	var c sourceCheck
+	for _, name := range []string{"first", "second", "key"} {
+		if bytes.Equal(item.Hashes[name], sum) {
+			c.Hashes = append(c.Hashes, name)
+		}
+	}
+	switch key, err := library.FindByHash(sum); {
+	case err != nil:
+		c.Google = "lookup failed"
+	case key == "":
+		c.Google = "not found"
+	case key == item.MediaKey:
+		c.Google = "this item"
+	default:
+		c.Google = "another item"
+	}
+	c.Match = len(c.Hashes) > 0 || c.Google == "this item" || c.Google == "another item"
+	return c
+}
+
+// agreement lists the pairs of the listing's hashes and whether they are equal.
+func agreement(hashes map[string][]byte) string {
+	var parts []string
+	for _, pair := range [][2]string{{"first", "key"}, {"second", "key"}, {"first", "second"}} {
+		a, b := hashes[pair[0]], hashes[pair[1]]
+		switch {
+		case a == nil || b == nil:
+			parts = append(parts, pair[0]+"/"+pair[1]+" missing")
+		case bytes.Equal(a, b):
+			parts = append(parts, pair[0]+"="+pair[1])
+		default:
+			parts = append(parts, pair[0]+"≠"+pair[1])
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
 // zipEntries describes what a zipped download holds.
-func zipEntries(file string, hash []byte) []sourceEntry {
+func zipEntries(library librarySource, item *backend.GunshotLibraryItem, file string) []sourceEntry {
 	z, err := zip.OpenReader(file)
 	if err != nil {
 		return nil
@@ -198,7 +252,7 @@ func zipEntries(file string, hash []byte) []sourceEntry {
 		if r, err := f.Open(); err == nil {
 			h := sha1.New()
 			if _, err := io.Copy(h, io.LimitReader(r, sourceVideoLimit)); err == nil {
-				entry.Match = bytes.Equal(h.Sum(nil), hash)
+				entry.sourceCheck = checkSum(library, item, h.Sum(nil))
 			}
 			r.Close()
 		}
@@ -288,10 +342,17 @@ func trySample(ctx context.Context, library librarySource, item *backend.Gunshot
 			continue
 		}
 		attempt.Type = fileType(head.head)
-		attempt.Match = bytes.Equal(h.Sum(nil), item.SHA1)
+		if len(head.head) >= 12 && string(head.head[4:8]) == "ftyp" {
+			attempt.Brand = string(head.head[8:12])
+		}
+		attempt.sourceCheck = checkSum(library, item, h.Sum(nil))
+		if attempt.Type == "zip" {
+			s.Entries = zipEntries(library, item, part)
+			attempt.Match = attempt.Match || slices.ContainsFunc(s.Entries, func(e sourceEntry) bool { return e.Match })
+		}
 		s.Attempts = append(s.Attempts, attempt)
 		// Keep the original; until one is found, the first file that is media.
-		if attempt.Match || (kept == "" && attempt.Type != "html" && attempt.Type != "unknown") {
+		if (attempt.Match && !s.Matched) || (kept == "" && attempt.Type != "html" && attempt.Type != "unknown") {
 			name := s.Kind + "." + attempt.Type
 			if kept != "" {
 				_ = os.Remove(filepath.Join(dest, kept))
@@ -302,18 +363,18 @@ func trySample(ctx context.Context, library librarySource, item *backend.Gunshot
 		}
 		if attempt.Match {
 			s.Matched = true
-			break
+			// A Live Photo has a still and a video: look at every address.
+			if s.Kind != "live" {
+				break
+			}
 		}
 	}
 	s.File = kept
 	if strings.HasSuffix(kept, ".zip") {
 		zipped := filepath.Join(dest, kept)
-		s.Entries = zipEntries(zipped, item.SHA1)
 		// The original inside (else the still) is what gets checked for location and date.
 		index := slices.IndexFunc(s.Entries, func(e sourceEntry) bool { return e.Match })
-		if index >= 0 {
-			s.Matched = true
-		} else {
+		if index < 0 {
 			index = slices.IndexFunc(s.Entries, func(e sourceEntry) bool { return e.Ext == ".heic" || e.Ext == ".jpg" })
 		}
 		if index >= 0 {
@@ -366,6 +427,7 @@ func (e *Engine) sourceTest(r Request) (any, error) {
 		}
 		sample := &sourceSample{Kind: kind, Ext: short(strings.ToLower(filepath.Ext(item.Name)), 8), Size: item.Size,
 			Taken: item.Taken, Origin: item.Origin, Location: item.Location, Original: item.Original, Hash: item.SHA1 != nil,
+			Agree: agreement(item.Hashes), Place: item.Place,
 			Shape: short(item.Shape, sourceShapeLimit), Attempts: []sourceAttempt{}}
 		report.Samples = append(report.Samples, sample)
 		t.done.Store(0)

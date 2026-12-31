@@ -71,9 +71,11 @@ func TestLibraryRequestsMatchTheReference(t *testing.T) {
 
 func TestLibraryListReadsEveryPage(t *testing.T) {
 	hash := sha1.Sum([]byte("original"))
-	first := pbm(1, "key-1", 2, pbm(4, "IMG_1.HEIC", 7, 1700000000000, 10, 8, 13, pbm(1, hash[:]),
+	other := sha1.Sum([]byte("other"))
+	first := pbm(1, "key-1", 2, pbm(4, "IMG_1.HEIC", 7, 1700000000000, 10, 8, 13, pbm(1, other[:], 2, other[:]),
+		21, pbm(1, base64.RawURLEncoding.EncodeToString(hash[:])),
 		30, pbm(1, 3), 35, pbm(2, 8, 3, 2), 5, pbm(1, 27)), 5, pbm(1, 1, 2, pbm(1, "x"), 5, pbm(2, pbm(4, pbm(1, 1)))),
-		17, pbm(1, pbm(1, 5, 2, 6)))
+		17, pbm(1, pbm(1, 5, 2, 6), 4, 2, 6, 1))
 	second := pbm(1, "key-2", 2, pbm(4, "VID.MOV", 10, 9, 16, pbm(3, 1),
 		21, pbm(1, base64.RawURLEncoding.EncodeToString(hash[:]))), 5, pbm(3, pbm(1, 1)))
 	calls := 0
@@ -103,6 +105,11 @@ func TestLibraryListReadsEveryPage(t *testing.T) {
 		t.Fatalf("%d calls, %d items", calls, len(items))
 	}
 	a, b := items[0], items[1]
+	// The dedup key is preferred, as the reference client does.
+	if !bytes.Equal(a.Hashes["first"], other[:]) || !bytes.Equal(a.Hashes["second"], other[:]) || !bytes.Equal(a.Hashes["key"], hash[:]) ||
+		a.Place != "17.4=2 17.6=1" || b.Hashes["first"] != nil {
+		t.Fatalf("hashes %v %q", a.Hashes, a.Place)
+	}
 	if a.MediaKey != "key-1" || a.Name != "IMG_1.HEIC" || a.Size != 8 || a.Taken != 1700000000000 || !bytes.Equal(a.SHA1, hash[:]) ||
 		a.Origin != 3 || !a.Original || a.QuotaBytes != 8 || !a.NonCanonical || !a.Location || a.Video || !a.Motion || a.Trashed || a.Shape == "" {
 		t.Fatalf("photo %+v", a)

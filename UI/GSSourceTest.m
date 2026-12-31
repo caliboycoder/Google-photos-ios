@@ -59,13 +59,29 @@ static NSString *GSSourceInside(NSURL *file) {
                                nil)];
 }
 
+// Exact byte counts: a file a few bytes off was rewritten, not merely rounded.
+static NSString *GSSourceExact(id value) {
+    return [NSString stringWithFormat:@"%lld bytes", [value longLongValue]];
+}
+
+static NSString *GSSourceCheck(NSDictionary *check) {
+    NSArray *hashes = [check[@"hashes"] isKindOfClass:NSArray.class] ? check[@"hashes"] : nil;
+    return
+        [NSString stringWithFormat:@"matches: %@ · Google: %@",
+                                   hashes.count ? [hashes componentsJoinedByString:@"+"] : @"none",
+                                   check[@"google"] ?: @"-"];
+}
+
 static NSString *GSSourceSample(NSDictionary *sample, NSURL *directory) {
     NSMutableString *text = [NSMutableString
-        stringWithFormat:@"\n%@ .%@ %@, taken %@, origin %@\n", [sample[@"kind"] uppercaseString],
+        stringWithFormat:@"\n%@ .%@ %@ (%@), taken %@, origin %@\n",
+                         [sample[@"kind"] uppercaseString],
                          [sample[@"ext"] stringByReplacingOccurrencesOfString:@"." withString:@""],
-                         GSSourceBytes(sample[@"size"]), GSSourceDay(sample[@"taken"]),
-                         sample[@"origin"]];
-    [text appendFormat:@"  Google lists a location: %@\n", GSYes([sample[@"location"] boolValue])];
+                         GSSourceBytes(sample[@"size"]), GSSourceExact(sample[@"size"]),
+                         GSSourceDay(sample[@"taken"]), sample[@"origin"]];
+    [text appendFormat:@"  Google lists a location: %@ %@\n",
+                       GSYes([sample[@"location"] boolValue]), sample[@"place"] ?: @""];
+    [text appendFormat:@"  Listed fingerprints: %@\n", sample[@"agree"]];
     [text appendFormat:@"  Downloaded the original (byte-exact): %@\n",
                        [sample[@"matched"] boolValue] ? @"YES" : @"NO"];
     NSString *file = [sample[@"file"] isKindOfClass:NSString.class] ? sample[@"file"] : nil;
@@ -75,17 +91,15 @@ static NSString *GSSourceSample(NSDictionary *sample, NSURL *directory) {
         if (inside)
             [text appendFormat:@"  %@\n", inside];
     }
-    for (NSDictionary *attempt in sample[@"attempts"])
-        [text appendFormat:@"  Try %@: %@ %@%@%@\n", attempt[@"field"], attempt[@"type"] ?: @"-",
-                           GSSourceBytes(attempt[@"bytes"]),
-                           [attempt[@"match"] boolValue] ? @" match" : @"",
-                           attempt[@"error"] ? [@" · " stringByAppendingString:attempt[@"error"]]
-                                             : @""];
+    for (NSDictionary *attempt in sample[@"attempts"]) {
+        [text appendFormat:@"  Try %@: %@ %@ %@\n", attempt[@"field"], attempt[@"type"] ?: @"-",
+                           attempt[@"brand"] ?: @"", GSSourceExact(attempt[@"bytes"])];
+        [text appendFormat:@"    %@\n", attempt[@"error"] ?: GSSourceCheck(attempt)];
+    }
     NSArray *entries = [sample[@"entries"] isKindOfClass:NSArray.class] ? sample[@"entries"] : nil;
     for (NSDictionary *entry in entries)
-        [text appendFormat:@"  In the zip: %@ %@%@\n", entry[@"ext"],
-                           GSSourceBytes(entry[@"bytes"]),
-                           [entry[@"match"] boolValue] ? @" match" : @""];
+        [text appendFormat:@"  In the zip: %@ %@ · %@\n", entry[@"ext"],
+                           GSSourceExact(entry[@"bytes"]), GSSourceCheck(entry)];
     if (sample[@"error"])
         [text appendFormat:@"  Error: %@\n", sample[@"error"]];
     return text;

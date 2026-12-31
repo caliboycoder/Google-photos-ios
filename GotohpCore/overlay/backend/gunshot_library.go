@@ -41,7 +41,12 @@ type GunshotLibraryItem struct {
 	Name     string
 	Size     int64
 	Taken    int64  // Milliseconds since 1970, UTC.
-	SHA1     []byte // Of the original file; nil when the listing has none.
+	SHA1     []byte // The hash expected of the original file; nil when the listing has none.
+	// The listing's hashes: "first" and "second" (field 2.13) and "key" (the dedup key,
+	// which the reference client prefers). Each is nil when absent.
+	Hashes map[string][]byte
+	// Place: small codes beside the location, never coordinates.
+	Place string
 	// Origin: 1 own upload, 3 from a partner, 4 from a shared album.
 	Origin int
 	Video  bool
@@ -278,14 +283,23 @@ func parseLibraryItem(d []byte) (GunshotLibraryItem, bool) {
 	item.Name = string(pbBytes(meta, 4))
 	item.Size = int64(pbNumber(meta, 10))
 	item.Taken = int64(pbNumber(meta, 7))
-	item.SHA1 = pbBytes(meta, 13, 1)
-	if len(item.SHA1) != sha1.Size {
-		item.SHA1 = nil
-		// The dedup key is the same hash in URL-safe base64.
-		key := strings.TrimRight(string(pbBytes(meta, 21, 1)), "=")
-		if b, err := base64.RawURLEncoding.DecodeString(key); err == nil && len(b) == sha1.Size {
-			item.SHA1 = b
+	hash := func(b []byte) []byte {
+		if len(b) != sha1.Size {
+			return nil
 		}
+		return b
+	}
+	key := strings.TrimRight(string(pbBytes(meta, 21, 1)), "=")
+	decoded, err := base64.RawURLEncoding.DecodeString(key)
+	if err != nil {
+		decoded = nil
+	}
+	item.Hashes = map[string][]byte{"first": hash(pbBytes(meta, 13, 1)), "second": hash(pbBytes(meta, 13, 2)), "key": hash(decoded)}
+	if item.SHA1 = item.Hashes["key"]; item.SHA1 == nil {
+		item.SHA1 = item.Hashes["first"]
+	}
+	if pbHas(d, 17, 1) {
+		item.Place = fmt.Sprintf("17.4=%d 17.6=%d", pbNumber(d, 17, 4), pbNumber(d, 17, 6))
 	}
 	item.Origin = int(pbNumber(meta, 30, 1))
 	item.Trashed = pbNumber(meta, 16, 3) != 0
@@ -352,6 +366,11 @@ func (l *GunshotLibrary) List(ctx context.Context, each func(GunshotLibraryItem)
 		}
 	}
 	return errors.New("library listing has too many pages")
+}
+
+// FindByHash returns the media key of the library's item with exactly these bytes, or "".
+func (l *GunshotLibrary) FindByHash(sum []byte) (string, error) {
+	return l.api.FindRemoteMediaByHash(sum)
 }
 
 // DownloadLinks asks for the addresses of an item's files, the usual address of the
