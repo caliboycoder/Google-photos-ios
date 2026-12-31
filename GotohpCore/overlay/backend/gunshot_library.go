@@ -61,7 +61,6 @@ type GunshotLibraryItem struct {
 	Original     bool  // Stored in original quality.
 	QuotaBytes   int64 // Storage the account is charged for it.
 	NonCanonical bool
-	Shape        string // Field numbers and lengths only, for diagnosis.
 }
 
 // GunshotDownloadLink is one address in the reply about an item's download.
@@ -368,7 +367,6 @@ func (l *GunshotLibrary) List(ctx context.Context, each func(GunshotLibraryItem)
 				token = string(f.data)
 			case f.num == 2 && f.typ == protowire.BytesType:
 				if item, ok := parseLibraryItem(f.data); ok {
-					item.Shape = pbShape(f.data, 4)
 					each(item)
 				}
 			}
@@ -393,19 +391,19 @@ func (l *GunshotLibrary) FindByHash(sum []byte) (string, error) {
 }
 
 // DownloadLinks asks for the addresses of an item's files, the usual address of the
-// original file first. shape describes the reply.
-func (l *GunshotLibrary) DownloadLinks(ctx context.Context, mediaKey string) (links []GunshotDownloadLink, shape string, err error) {
+// original file first.
+func (l *GunshotLibrary) DownloadLinks(ctx context.Context, mediaKey string) (links []GunshotDownloadLink, err error) {
 	template, err := base64.StdEncoding.DecodeString(downloadRequest)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	request, err := pbSet(template, mediaKey, 1, 1, 1)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	response, err := l.post(ctx, libraryDownloadEndpoint, request)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	var walk func(b []byte, path string, depth int)
 	walk = func(b []byte, path string, depth int) {
@@ -431,7 +429,7 @@ func (l *GunshotLibrary) DownloadLinks(ctx context.Context, mediaKey string) (li
 	slices.SortStableFunc(links, func(a, b GunshotDownloadLink) int {
 		return linkRank(a.Field) - linkRank(b.Field)
 	})
-	return links, pbShape(response, 6), nil
+	return links, nil
 }
 
 // linkRank orders addresses: the documented original, the rest of the file block, others.

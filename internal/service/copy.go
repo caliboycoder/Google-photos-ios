@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -48,6 +49,8 @@ type copyConfig struct {
 	// Auto: copy new photos and videos as they appear; Since is when it was turned on.
 	Auto  bool  `json:"auto"`
 	Since int64 `json:"since"`
+	// Source is the account whose library is copied (library.go); it is only read.
+	Source *copyAccount `json:"source,omitempty"`
 }
 
 // copyExchange signs a new copy account in; tests replace it.
@@ -362,6 +365,9 @@ func (e *Engine) copyAdd(r Request) (any, error) {
 	if e.stopped {
 		return nil, errors.New("engine stopped")
 	}
+	if s := e.copyCfg.Source; s != nil && strings.EqualFold(s.Email, email) {
+		return nil, errCopySource
+	}
 	next := e.copyCfg
 	next.Accounts = append([]copyAccount(nil), e.copyCfg.Accounts...)
 	found := false
@@ -420,6 +426,12 @@ func (e *Engine) copyRemove(email string) (any, error) {
 	name := copyName(email)
 	if !e.copyAccountFor(name) {
 		return nil, errRequest
+	}
+	e.lib.mu.Lock()
+	copyingThere := slices.ContainsFunc(e.lib.targets, func(t string) bool { return copyName(t) == name })
+	e.lib.mu.Unlock()
+	if copyingThere {
+		e.stopLibrary()
 	}
 	if err := e.cancelCopies(name); err != nil {
 		return nil, err

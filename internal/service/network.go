@@ -60,7 +60,7 @@ func validTransferID(id string) bool {
 
 func remoteOp(op string) bool {
 	switch op {
-	case "remote_list", "remote_expand", "remote_read", "remote_fetch", "remote_check", "remote_progress", "remote_cancel", "remote_source_test":
+	case "remote_list", "remote_expand", "remote_read", "remote_fetch", "remote_check", "remote_progress", "remote_cancel":
 		return true
 	}
 	return false
@@ -101,8 +101,6 @@ func (e *Engine) handleRemote(r Request) (any, error) {
 		return map[string]any{"data": data, "size": size}, nil
 	case "remote_fetch":
 		return e.remoteFetch(r)
-	case "remote_source_test":
-		return e.sourceTest(r)
 	case "remote_check":
 		if !accountExists(r.Account) {
 			return nil, errRequest

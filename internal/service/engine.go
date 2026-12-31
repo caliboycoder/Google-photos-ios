@@ -41,8 +41,10 @@ type Engine struct {
 	copyCfg copyConfig
 	copied  map[fileKey]struct{}
 	skipped map[fileKey]struct{}
-	wg      sync.WaitGroup
-	fault   bool
+	// lib: the library being read or copied (library.go); own lock.
+	lib   libraryRun
+	wg    sync.WaitGroup
+	fault bool
 	// remote: downloads from links and network servers (network.go); own lock.
 	remote remoteState
 }
@@ -114,6 +116,8 @@ func Open(root string, runner Runner) (*Engine, error) {
 	en.recordCompletedJobs()
 	en.loadUploadedFiles()
 	en.recordCompletedFiles()
+	// Files of a copy that was cut off by the app closing.
+	_ = os.RemoveAll(en.libraryWork())
 	en.loadCopy()
 	if e = en.retireCopies(); e != nil {
 		return nil, e
@@ -136,6 +140,7 @@ func (e *Engine) Close() {
 	for _, c := range e.active {
 		c()
 	}
+	e.stopLibrary()
 	e.mu.Unlock()
 	e.wg.Wait()
 }

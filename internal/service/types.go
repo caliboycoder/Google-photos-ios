@@ -132,6 +132,10 @@ type Request struct {
 	Copy      bool       `json:"copy,omitempty"`
 	CopyKey   *CopyItem  `json:"copyKey,omitempty"`
 	CopyItems []CopyItem `json:"copyItems,omitempty"`
+	// Targets and Newest: the accounts "library_copy" copies to, and its order (Max is how
+	// many files, 0 for all).
+	Targets []string `json:"targets,omitempty"`
+	Newest  bool     `json:"newest,omitempty"`
 }
 type Progress struct {
 	State           string
@@ -150,3 +154,6 @@ var errStorage = errors.New("storage error; restart after checking free space")
 
 // errCopySelf: the account to receive copies is the one Google Photos backs up to.
 var errCopySelf = errors.New("copy account is the backup account")
+
+// errCopySource: one account cannot be copied from and copied to.
+var errCopySource = errors.New("account is both source and target")

@@ -20,13 +20,13 @@ func roleAllowed(role, op string) bool {
 	switch op {
 	case "conditions":
 		return role == "daemon"
-	case "album_catalog", "album_status", "upload_summary", "job", "ping", "list", "accounts", "options", "retry", "cancel", "clear_completed", "clear_failed", "clear_all", "retry_failed", "assets", "uploaded", "backlog", "file_states", "copy_list", "copy_states", "queue_stats", "recent", "problems", "remote_hash", "integrity", "live_pair", "remote_list", "remote_expand", "remote_read", "remote_fetch", "remote_check", "remote_progress", "remote_cancel":
+	case "album_catalog", "album_status", "upload_summary", "job", "ping", "list", "accounts", "options", "retry", "cancel", "clear_completed", "clear_failed", "clear_all", "retry_failed", "assets", "uploaded", "backlog", "file_states", "library_status", "copy_list", "copy_states", "queue_stats", "recent", "problems", "remote_hash", "integrity", "live_pair", "remote_list", "remote_expand", "remote_read", "remote_fetch", "remote_check", "remote_progress", "remote_cancel":
 		return role == "photos" || role == "googlephotos" || role == "settings"
 	case "album_batch", "begin", "append", "seal":
 		return role == "photos" || role == "googlephotos"
 	case "account_native", "native_bearer", "native_bearer_clear":
 		return role == "googlephotos"
-	case "remote_source_test", "copy_add", "copy_remove", "copy_settings", "copy_cancel", "integrity_fix", "album_retarget", "album_configure", "album_retry", "album_resolve", "configure", "account_add", "account_remove", "account_select":
+	case "library_source_add", "library_source_remove", "library_scan", "library_copy", "library_stop", "copy_add", "copy_remove", "copy_settings", "copy_cancel", "integrity_fix", "album_retarget", "album_configure", "album_retry", "album_resolve", "configure", "account_add", "account_remove", "account_select":
 		return role == "settings" || role == "googlephotos"
 	default:
 		return false
@@ -52,6 +52,10 @@ func (e *Engine) HandleJSON(b []byte, role string) []byte {
 	if r.Op == "copy_add" {
 		// Signs in to Google; it must not hold the engine lock.
 		return response(e.copyAdd(r))
+	}
+	if libraryOp(r.Op) {
+		// Reading and copying a library run beside the queue, with their own locks.
+		return response(e.handleLibrary(r))
 	}
 	if remoteOp(r.Op) {
 		// Network downloads take minutes; they never hold the engine lock.
@@ -80,6 +84,8 @@ func errorKind(err error) string {
 		return "no_space"
 	case errors.Is(err, errCopySelf):
 		return "copy_self"
+	case errors.Is(err, errCopySource):
+		return "copy_source"
 	case errors.Is(err, errQueueFull):
 		return "queue_full"
 	case errors.Is(err, errRequest):

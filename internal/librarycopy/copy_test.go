@@ -1,4 +1,4 @@
-package maccopy
+package librarycopy
 
 import (
 	"bytes"
@@ -33,8 +33,8 @@ func (f *fakeSource) List(_ context.Context, each func(backend.GunshotLibraryIte
 	return nil
 }
 
-func (f *fakeSource) DownloadLinks(_ context.Context, key string) ([]backend.GunshotDownloadLink, string, error) {
-	return f.links[key], "", nil
+func (f *fakeSource) DownloadLinks(_ context.Context, key string) ([]backend.GunshotDownloadLink, error) {
+	return f.links[key], nil
 }
 
 func (f *fakeSource) Download(_ context.Context, link string, w io.Writer, limit int64, _ func(int64, int64)) (int64, error) {
@@ -139,7 +139,7 @@ func library() *fakeSource {
 
 func copier(t *testing.T, source Source, targets ...*fakeTarget) *Copier {
 	t.Helper()
-	retryDelay = time.Millisecond
+	RetryDelay = time.Millisecond
 	dir := t.TempDir()
 	c := &Copier{Source: source, Work: filepath.Join(dir, "work"), Parallel: 2, Report: func(Result) {}}
 	for i, target := range targets {
@@ -363,5 +363,35 @@ func TestFailedItemsGoLast(t *testing.T) {
 	}
 	if got != "bdac" {
 		t.Fatal(got)
+	}
+}
+
+// An item cut off by the upload conditions is tried again and is not a failure.
+func TestInterruptedItemsAreTriedAgain(t *testing.T) {
+	source := library()
+	l, _ := Scan(context.Background(), source, "s", func(int) {})
+	cut := true
+	target := &fakeTarget{fail: func([]string) error {
+		if cut {
+			return errors.New("connection lost")
+		}
+		return nil
+	}}
+	c := copier(t, source, target)
+	c.Parallel = 1
+	gates := 0
+	c.Gate = func(ctx context.Context) (context.Context, func() bool, func()) {
+		gates++
+		wasCut := cut
+		return ctx, func() bool { cut = false; return wasCut }, func() {}
+	}
+	failed := 0
+	c.Report = func(r Result) {
+		if r.Err != nil {
+			failed++
+		}
+	}
+	if err := c.Run(context.Background(), l.Items[:1]); err != nil || failed != 0 || gates != 2 || len(target.uploads) != 1 {
+		t.Fatalf("%v failed %d gates %d uploads %q", err, failed, gates, target.uploads)
 	}
 }

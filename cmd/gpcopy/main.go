@@ -20,7 +20,7 @@ import (
 
 	backend "app/backend"
 
-	"github.com/tqmane/gunshot/internal/maccopy"
+	"github.com/tqmane/gunshot/internal/librarycopy"
 )
 
 const keychainService = "dev.revancedphotos.gpcopy"
@@ -196,7 +196,7 @@ func (t *tool) source() (*backend.GunshotLibrary, error) {
 
 func (t *tool) libraryPath() string { return t.path("library-" + t.accounts.Source + ".json") }
 
-func (t *tool) scan() (*maccopy.Library, error) {
+func (t *tool) scan() (*librarycopy.Library, error) {
 	source, err := t.source()
 	if err != nil {
 		return nil, err
@@ -205,7 +205,7 @@ func (t *tool) scan() (*maccopy.Library, error) {
 	defer stop()
 	fmt.Println("Reading the photo list. Ctrl-C stops.")
 	last := time.Now()
-	library, err := maccopy.Scan(ctx, source, t.accounts.Source, func(listed int) {
+	library, err := librarycopy.Scan(ctx, source, t.accounts.Source, func(listed int) {
 		if time.Since(last) > 300*time.Millisecond {
 			last = time.Now()
 			fmt.Printf("\r  %d entries so far", listed)
@@ -222,7 +222,7 @@ func (t *tool) scan() (*maccopy.Library, error) {
 	return library, nil
 }
 
-func describe(library *maccopy.Library) {
+func describe(library *librarycopy.Library) {
 	photos, videos, live, archived, size := library.Totals()
 	fmt.Printf("\nPhoto list read %s:\n", library.Scanned.Format("2006-01-02 15:04"))
 	fmt.Printf("  Unique files:    %d (photos %d, Live Photos %d, videos %d), %s\n",
@@ -238,11 +238,11 @@ func describe(library *maccopy.Library) {
 		library.Listed, library.Listed-library.Trashed-len(library.Items), library.Trashed)
 }
 
-func (t *tool) library() (*maccopy.Library, error) {
+func (t *tool) library() (*librarycopy.Library, error) {
 	if t.accounts.Source == "" {
 		return nil, errors.New("sign in to the source account first (1)")
 	}
-	library, err := maccopy.LoadLibrary(t.libraryPath())
+	library, err := librarycopy.LoadLibrary(t.libraryPath())
 	if err == nil {
 		return library, nil
 	}
@@ -277,8 +277,8 @@ func (t *tool) chooseTargets() ([]string, error) {
 	return chosen, nil
 }
 
-func (t *tool) ledger(email string) (*maccopy.Ledger, error) {
-	return maccopy.OpenLedger(t.path("done-" + email + ".txt"))
+func (t *tool) ledger(email string) (*librarycopy.Ledger, error) {
+	return librarycopy.OpenLedger(t.path("done-" + email + ".txt"))
 }
 
 func (t *tool) copy() error {
@@ -294,7 +294,7 @@ func (t *tool) copy() error {
 	if err != nil {
 		return err
 	}
-	copier := &maccopy.Copier{Source: source, Work: t.path("work"), Parallel: 3, Location: maccopy.AddLocation,
+	copier := &librarycopy.Copier{Source: source, Work: t.path("work"), Parallel: 3, Location: librarycopy.AddLocation,
 		FreeSpace: func() (int64, error) {
 			var st syscall.Statfs_t
 			if err := syscall.Statfs(t.dir, &st); err != nil {
@@ -315,7 +315,7 @@ func (t *tool) copy() error {
 		if err != nil {
 			return err
 		}
-		copier.Accounts = append(copier.Accounts, maccopy.Account{Name: email, Target: session, Done: done})
+		copier.Accounts = append(copier.Accounts, librarycopy.Account{Name: email, Target: session, Done: done})
 	}
 	pending := copier.Pending(library.Items)
 	if len(pending) == 0 {
@@ -338,11 +338,11 @@ func (t *tool) copy() error {
 	if strings.HasPrefix(strings.ToLower(t.ask("Oldest first or newest first? [O/n] ")), "n") {
 		slices.Reverse(pending)
 	}
-	failedBefore, err := maccopy.OpenLedger(t.path("failed-" + t.accounts.Source + ".txt"))
+	failedBefore, err := librarycopy.OpenLedger(t.path("failed-" + t.accounts.Source + ".txt"))
 	if err != nil {
 		return err
 	}
-	maccopy.FailedLast(pending, failedBefore)
+	librarycopy.FailedLast(pending, failedBefore)
 	pending = pending[:count]
 	size = 0
 	for _, item := range pending {
@@ -364,7 +364,7 @@ func (t *tool) copy() error {
 	started := time.Now()
 	var finished, failed, copied, had int
 	var bytes int64
-	copier.Report = func(r maccopy.Result) {
+	copier.Report = func(r librarycopy.Result) {
 		finished++
 		bytes += r.Bytes
 		var what []string
@@ -406,7 +406,7 @@ func (t *tool) copy() error {
 	return err
 }
 
-func (t *tool) logFailure(r maccopy.Result) {
+func (t *tool) logFailure(r librarycopy.Result) {
 	f, err := os.OpenFile(t.path("failures.txt"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
 	if err != nil {
 		return

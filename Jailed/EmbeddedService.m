@@ -72,7 +72,8 @@ static NSDictionary *GSCall(NSDictionary *request, const char *role) {
                  @"no_space", @"queue_full", @"invalid_request", @"storage_error", @"permission",
                  @"operation_failed", @"auth_failed", @"not_found", @"unreachable", @"timeout",
                  @"not_media", @"unsupported_link", @"cancelled", @"server_error",
-                 @"untrusted_certificate", @"connection_refused", @"no_share_list", @"copy_self"
+                 @"untrusted_certificate", @"connection_refused", @"no_share_list", @"copy_self",
+                 @"copy_source"
              ])
             if ([kind isEqual:known])
                 GSLastCoreError = known;
@@ -248,8 +249,9 @@ NSDictionary *GSRequest(NSDictionary *request, NSError **error) {
     NSString *op = request[@"op"];
     // Lookups (a network check, or reading two files for live_pair) run beside the
     // queue's serial core queue so they never hold up uploads.
-    BOOL remote = ([op hasPrefix:@"remote_"] && ![op isEqual:@"remote_hash"]) ||
-                  [op isEqual:@"copy_add"]; // Signs in to Google: beside the queue too.
+    BOOL remote =
+        ([op hasPrefix:@"remote_"] && ![op isEqual:@"remote_hash"]) || [op isEqual:@"copy_add"] ||
+        [op isEqual:@"library_source_add"]; // They sign in to Google: beside the queue too.
     BOOL lookup = [op isEqual:@"remote_hash"] || [op isEqual:@"live_pair"] || remote;
     NSObject *lock = [NSObject new];
     __block NSDictionary *result = nil;

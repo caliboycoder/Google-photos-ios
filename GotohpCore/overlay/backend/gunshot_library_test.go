@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -111,15 +110,11 @@ func TestLibraryListReadsEveryPage(t *testing.T) {
 		t.Fatalf("hashes %v %q", a.Hashes, a.Place)
 	}
 	if a.MediaKey != "key-1" || a.Name != "IMG_1.HEIC" || a.Size != 8 || a.Taken != 1700000000000 || !bytes.Equal(a.SHA1, hash[:]) ||
-		a.Origin != 3 || !a.Original || a.QuotaBytes != 8 || !a.NonCanonical || !a.Location || a.Video || !a.Motion || a.Trashed || a.Shape == "" {
+		a.Origin != 3 || !a.Original || a.QuotaBytes != 8 || !a.NonCanonical || !a.Location || a.Video || !a.Motion || a.Trashed {
 		t.Fatalf("photo %+v", a)
 	}
 	if !b.Video || b.Motion || b.Location || !b.Trashed || !bytes.Equal(b.SHA1, hash[:]) || b.NonCanonical || b.Original {
 		t.Fatalf("video %+v", b)
-	}
-	// Values never appear in a shape.
-	if strings.Contains(a.Shape, "IMG_1") || strings.Contains(a.Shape, "key-1") {
-		t.Fatalf("shape %s", a.Shape)
 	}
 	// A listing that never ends is stopped.
 	loop := testLibrary(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(pbm(1, pbm(1, "same"))) }))
@@ -151,8 +146,8 @@ func TestLibraryDownload(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	links, shape, err := library.DownloadLinks(context.Background(), "key-1")
-	if err != nil || shape == "" {
+	links, err := library.DownloadLinks(context.Background(), "key-1")
+	if err != nil {
 		t.Fatal(err)
 	}
 	var fields []string

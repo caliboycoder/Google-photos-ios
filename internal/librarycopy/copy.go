@@ -1,7 +1,8 @@
-// Package maccopy copies one Google Photos library to other accounts from a Mac: each
+// Package librarycopy copies one Google Photos library to other accounts (from the Mac
+// tool and from the app): each
 // file is downloaded once from the source, checked against Google's fingerprint, uploaded
-// to the accounts that lack it through the Pixel profile, and deleted from the Mac.
-package maccopy
+// to the accounts that lack it through the Pixel profile, and deleted here.
+package librarycopy
 
 import (
 	"bytes"
@@ -24,7 +25,7 @@ import (
 // Source reads the library the copies come from. Nothing in it changes.
 type Source interface {
 	List(context.Context, func(backend.GunshotLibraryItem)) error
-	DownloadLinks(context.Context, string) ([]backend.GunshotDownloadLink, string, error)
+	DownloadLinks(context.Context, string) ([]backend.GunshotDownloadLink, error)
 	Download(context.Context, string, io.Writer, int64, func(int64, int64)) (int64, error)
 }
 
@@ -42,7 +43,7 @@ type Account struct {
 
 // Variables so that tests do not wait.
 var (
-	retryDelay  = 5 * time.Second
+	RetryDelay  = 5 * time.Second
 	maxAttempts = 3
 )
 
@@ -74,6 +75,25 @@ type Copier struct {
 	Location  func(ctx context.Context, path string, latitude, longitude float64) (bool, error)
 	FreeSpace func() (int64, error)
 	Report    func(Result) // Called for every finished item, one at a time.
+	// Gate, when set, blocks until copying is allowed and returns the context for one
+	// item; interrupted reports that the item was cut off, so it is tried again and does
+	// not count as a failure.
+	Gate func(context.Context) (item context.Context, interrupted func() bool, done func())
+}
+
+func (c *Copier) gated(ctx context.Context, item Item) Result {
+	if c.Gate == nil {
+		return c.one(ctx, item)
+	}
+	for {
+		itemContext, interrupted, done := c.Gate(ctx)
+		result := c.one(itemContext, item)
+		again := result.Err != nil && ctx.Err() == nil && interrupted()
+		done()
+		if !again {
+			return result
+		}
+	}
 }
 
 // Pending keeps the items at least one account does not have yet.
@@ -109,7 +129,7 @@ func (c *Copier) Run(ctx context.Context, items []Item) error {
 		go func() {
 			defer wg.Done()
 			for item := range queue {
-				result := c.one(ctx, item)
+				result := c.gated(ctx, item)
 				if ctx.Err() != nil && result.Err != nil {
 					continue // Stopping: not a failure of this item.
 				}
@@ -150,7 +170,7 @@ func retry(ctx context.Context, f func() error) error {
 		select {
 		case <-ctx.Done():
 			return err
-		case <-time.After(time.Duration(attempt) * retryDelay):
+		case <-time.After(time.Duration(attempt) * RetryDelay):
 		}
 	}
 }
@@ -204,7 +224,7 @@ func (c *Copier) one(ctx context.Context, item Item) (result Result) {
 	}
 	if c.FreeSpace != nil {
 		if free, err := c.FreeSpace(); err == nil && free < 2*item.Size+spareSpace {
-			result.Err = errors.New("not enough free space on this Mac")
+			result.Err = errors.New("not enough free space")
 			return result
 		}
 	}
@@ -390,7 +410,7 @@ func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, in
 		limit = item.Size + item.Size/10 + 1<<20
 	}
 	for _, key := range item.MediaKeys {
-		links, _, err := c.Source.DownloadLinks(ctx, key)
+		links, err := c.Source.DownloadLinks(ctx, key)
 		if err != nil {
 			problem = err
 			continue

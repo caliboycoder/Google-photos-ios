@@ -1,4 +1,4 @@
-package maccopy
+package librarycopy
 
 import (
 	"bufio"
