@@ -10,7 +10,7 @@ GunshotJailed_CFLAGS = -fobjc-arc -DGS_JAILED=1 -I../Shared -I../.build
 GS_COMMIT ?= $(shell git -C .. rev-parse HEAD 2>/dev/null)
 GS_COMMIT_TIME ?= $(shell git -C .. log -1 --format=%ct 2>/dev/null)
 GunshotJailed_CFLAGS += $(if $(GS_COMMIT),-DGS_COMMIT=$(GS_COMMIT)) $(if $(GS_COMMIT_TIME),-DGS_COMMIT_TIME=$(GS_COMMIT_TIME)) $(if $(GS_UPDATER_TAG),-DGS_UPDATER_TAG=$(GS_UPDATER_TAG))
-GunshotJailed_FRAMEWORKS = UIKit Foundation CoreGraphics Photos PhotosUI Network Security CoreFoundation LocalAuthentication UniformTypeIdentifiers Vision AVFoundation CoreMedia ImageIO
+GunshotJailed_FRAMEWORKS = UIKit Foundation CoreGraphics Photos PhotosUI Network Security CoreFoundation LocalAuthentication UniformTypeIdentifiers Vision AVFoundation CoreMedia ImageIO WebKit
 GunshotJailed_LIBRARIES = resolv
 GunshotJailed_LDFLAGS = $(THEOS_PROJECT_DIR)/../.build/libgotohp.a -Wl,-install_name,@rpath/GunshotJailed.dylib
 GunshotJailed_INSTALL_PATH = /Library/MobileSubstrate/DynamicLibraries

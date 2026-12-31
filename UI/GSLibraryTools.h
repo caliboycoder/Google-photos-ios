@@ -53,5 +53,7 @@
 @interface GSDetailsActivity : UIActivity
 @end
 
+// "Copy for <email>" for a job that copies to another account; nil for other jobs.
+FOUNDATION_EXPORT NSString *GSCopyJobLine(NSDictionary *job);
 // Number of uploads needing attention (failed or retrying), from the current history.
 FOUNDATION_EXPORT NSUInteger GSProblemCount(NSArray<NSDictionary *> *jobs);

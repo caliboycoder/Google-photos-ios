@@ -1640,6 +1640,13 @@ static BOOL GSIsProblem(NSDictionary *job) {
            [@[ @"upload_failed_retrying", @"waiting_for_native_auth" ] containsObject:error];
 }
 
+NSString *GSCopyJobLine(NSDictionary *job) {
+    NSString *account = job[@"account"];
+    if (![job[@"copy"] isEqual:@YES] || ![account isKindOfClass:NSString.class] ||
+        ![account hasPrefix:@"copy:"])
+        return nil;
+    return [NSString stringWithFormat:GSL(@"Copy for %@"), [account substringFromIndex:5]];
+}
 NSUInteger GSProblemCount(NSArray<NSDictionary *> *jobs) {
     NSUInteger count = 0;
     for (NSDictionary *job in jobs)
@@ -1804,6 +1811,10 @@ static NSString *GSProblemText(NSDictionary *job) {
     NSString *attempts =
         [NSString stringWithFormat:GSL(@"Attempts: %ld"), (long)[job[@"attempts"] integerValue]];
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", GSProblemText(job), attempts];
+    NSString *copyFor = GSCopyJobLine(job);
+    if (copyFor)
+        cell.detailTextLabel.text =
+            [NSString stringWithFormat:@"%@\n%@", copyFor, cell.detailTextLabel.text];
     cell.detailTextLabel.numberOfLines = 0;
     cell.detailTextLabel.textColor =
         [job[@"state"] isEqual:@"failed"] ? UIColor.systemRedColor : UIColor.secondaryLabelColor;

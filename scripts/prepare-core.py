@@ -81,6 +81,19 @@ def adapt_upload():
     )
 
 
+def adapt_copy_accounts():
+    # Copy accounts are not in the account store (gunshot_copy.go); NewApi finds them.
+    path = OUTPUT / "backend/api.go"
+    path.write_text(
+        replace_once(
+            path.read_text(),
+            "\tif len(credentials) == 0 {\n",
+            "\tif c, ok := gunshotCopyCredential(email); ok {\n"
+            "\t\tcredentials = c\n\t}\n\tif len(credentials) == 0 {\n",
+        )
+    )
+
+
 def adapt_persistence_tests():
     # Keep upstream assertions, translating desktop YAML to the iOS JSON store.
     path = OUTPUT / "backend/googleauth_test.go"
@@ -111,6 +124,7 @@ def main():
     prepare_config()
     adapt_transport()
     adapt_upload()
+    adapt_copy_accounts()
     adapt_persistence_tests()
 
 

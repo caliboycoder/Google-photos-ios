@@ -141,6 +141,9 @@ if [[ ${1:-all} == jailed || ${1:-all} == all ]]; then
   .build/remote-items-test
   clang -fobjc-arc -framework Foundation -framework UniformTypeIdentifiers -Itests/native-shims -framework Security Media/GSBatchImport.m Media/GSBatchPlan.m Media/GSFileItems.m Media/GSRemote.m Media/GSExporter.m tests/exporter_batch.m -o .build/exporter-batch-test
   .build/exporter-batch-test
+  # Copy to other accounts: what is queued, when, and when it stops
+  clang -fobjc-arc -Wall -Itests/native-shims -framework Foundation Media/GSCopySync.m tests/copy_sync.m -o .build/copy-sync-test
+  .build/copy-sync-test
   # Upload queue time estimate
   clang -fobjc-arc -Wall -Werror -IShared -framework Foundation Media/GSQueueEstimate.m tests/queue_estimate.m -o .build/queue-estimate-test
   .build/queue-estimate-test

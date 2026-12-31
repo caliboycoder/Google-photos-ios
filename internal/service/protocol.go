@@ -20,13 +20,13 @@ func roleAllowed(role, op string) bool {
 	switch op {
 	case "conditions":
 		return role == "daemon"
-	case "album_catalog", "album_status", "upload_summary", "job", "ping", "list", "accounts", "options", "retry", "cancel", "clear_completed", "clear_failed", "clear_all", "retry_failed", "assets", "uploaded", "backlog", "file_states", "queue_stats", "recent", "problems", "remote_hash", "integrity", "live_pair", "remote_list", "remote_expand", "remote_read", "remote_fetch", "remote_check", "remote_progress", "remote_cancel":
+	case "album_catalog", "album_status", "upload_summary", "job", "ping", "list", "accounts", "options", "retry", "cancel", "clear_completed", "clear_failed", "clear_all", "retry_failed", "assets", "uploaded", "backlog", "file_states", "copy_list", "copy_states", "queue_stats", "recent", "problems", "remote_hash", "integrity", "live_pair", "remote_list", "remote_expand", "remote_read", "remote_fetch", "remote_check", "remote_progress", "remote_cancel":
 		return role == "photos" || role == "googlephotos" || role == "settings"
 	case "album_batch", "begin", "append", "seal":
 		return role == "photos" || role == "googlephotos"
 	case "account_native", "native_bearer", "native_bearer_clear":
 		return role == "googlephotos"
-	case "integrity_fix", "album_retarget", "album_configure", "album_retry", "album_resolve", "configure", "account_add", "account_remove", "account_select":
+	case "copy_add", "copy_remove", "copy_settings", "copy_cancel", "integrity_fix", "album_retarget", "album_configure", "album_retry", "album_resolve", "configure", "account_add", "account_remove", "account_select":
 		return role == "settings" || role == "googlephotos"
 	default:
 		return false
@@ -48,6 +48,10 @@ func (e *Engine) HandleJSON(b []byte, role string) []byte {
 	if r.Op == "live_pair" {
 		// Reads two files outside the queue; it must not hold the engine lock.
 		return response(e.livePair(r))
+	}
+	if r.Op == "copy_add" {
+		// Signs in to Google; it must not hold the engine lock.
+		return response(e.copyAdd(r))
 	}
 	if remoteOp(r.Op) {
 		// Network downloads take minutes; they never hold the engine lock.
@@ -74,6 +78,8 @@ func errorKind(err error) string {
 	switch {
 	case errors.Is(err, syscall.ENOSPC):
 		return "no_space"
+	case errors.Is(err, errCopySelf):
+		return "copy_self"
 	case errors.Is(err, errQueueFull):
 		return "queue_full"
 	case errors.Is(err, errRequest):
@@ -196,6 +202,22 @@ func (e *Engine) handle(r Request, role string) (any, error) {
 		return e.uploadedPage(r.Cursor)
 	case "backlog":
 		return e.backlog(), nil
+	case "copy_list", "copy_states", "copy_remove", "copy_settings", "copy_cancel":
+		if e.nativeRelay != nil {
+			return nil, errRequest
+		}
+		switch r.Op {
+		case "copy_states":
+			return e.copyStates(r.CopyItems)
+		case "copy_remove":
+			return e.copyRemove(r.Account)
+		case "copy_settings":
+			return e.copySettings(r.Confirm, r.Timestamp)
+		case "copy_cancel":
+			e.skipCopies(func(*Job) bool { return true })
+			return nil, e.cancelCopies("")
+		}
+		return e.copyList(), nil
 	case "file_states":
 		if !accountExists(r.Account) {
 			return nil, errRequest
@@ -217,6 +239,7 @@ func (e *Engine) handle(r Request, role string) (any, error) {
 	case "clear_completed":
 		return nil, e.removeJobs(func(j *Job) bool { return j.State == "completed" || j.State == "cancelled" })
 	case "clear_failed":
+		e.skipCopies(func(j *Job) bool { return j.State == "failed" })
 		return nil, e.removeJobs(func(j *Job) bool { return j.State == "failed" })
 	case "clear_all":
 		// Running uploads stop; a runner that is still stopping finds no job afterwards
@@ -224,6 +247,7 @@ func (e *Engine) handle(r Request, role string) (any, error) {
 		for _, c := range e.active {
 			c()
 		}
+		e.skipCopies(func(j *Job) bool { return j.State != "importing" })
 		return nil, e.removeJobs(func(*Job) bool { return true })
 	case "retry_failed":
 		changed := false
@@ -259,6 +283,9 @@ func (e *Engine) handle(r Request, role string) (any, error) {
 		if j.State == "completed" || j.State == "cancelled" {
 			return nil, errRequest
 		}
+		if j.State != "importing" { // The importer cancels what it could not finish.
+			e.skipCopies(func(other *Job) bool { return other == j })
+		}
 		j.CancelRequested = true
 		if c := e.active[j.ID]; c != nil {
 			c()
@@ -291,6 +318,9 @@ func (e *Engine) assetPage(cursor int) (any, error) {
 	end := min(cursor+AssetPage, len(e.state.Jobs))
 	items := make([]map[string]any, 0, end-cursor)
 	for _, j := range e.state.Jobs[cursor:end] {
+		if j.Copy {
+			continue // Copies for other accounts never count as backed up here.
+		}
 		name := ""
 		if len(j.Resources) > 0 {
 			name = j.Resources[0].Name

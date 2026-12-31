@@ -410,6 +410,11 @@ NSString *GSImportFilesWithOptions(NSArray<NSURL *> *files, NSString *account, N
     } mutableCopy];
     if ([options[@"reupload"] boolValue])
         request[@"reupload"] = @YES;
+    if ([options[@"copy"] isKindOfClass:NSDictionary.class]) {
+        // A copy for another account (account is "copy:<email>"; Media/GSCopySync.m).
+        request[@"copy"] = @YES;
+        request[@"copyKey"] = options[@"copy"];
+    }
     NSDictionary *begin = GSRequest(request, &beginError);
     NSString *identifier = begin[@"id"];
     if (!identifier) {

@@ -7,6 +7,9 @@
 #import "../Media/GSBatchPlan.h"
 #import "../Media/GSFileItems.h"
 #import "GSNetworkImport.h"
+#if GS_JAILED
+#import "GSCopyController.h"
+#endif
 #import "GSAlbumPicker.h"
 #import "GSAlbumManagement.h"
 #import "GSAlbumStatus.h"
@@ -591,7 +594,12 @@ static const NSUInteger GSHistoryShown = 100;
         }];
     [groups addObject:@{
         @"title" : GSL(@"Library"),
+#if GS_JAILED
+        // Copies are uploaded by the embedded core.
+        @"rows" : @[ @21, @28, @22, @23, @31, @38 ],
+#else
         @"rows" : @[ @21, @28, @22, @23, @31 ],
+#endif
         @"footer" : GSL(@"Free up space lists only items Pixel uploaded in original quality or "
                         @"that Check with Google found. Deleted items go to Recently Deleted.")
     }];
@@ -847,7 +855,8 @@ static const NSUInteger GSHistoryShown = 100;
             GSL(@"Clear failed uploads"),
             GSL(@"Clear all tasks"),
             GSL(@"Auto-dim screen"),
-            GSL(@"Resume upload")
+            GSL(@"Resume upload"),
+            GSL(@"Copy to other accounts")
         ];
         NSArray *icons = @[
             @"photo",
@@ -887,7 +896,8 @@ static const NSUInteger GSHistoryShown = 100;
             @"xmark.circle",
             @"trash.circle",
             @"sun.min",
-            @"play.circle"
+            @"play.circle",
+            @"person.2"
         ];
         cell.textLabel.text = titles[control];
         cell.imageView.image = [UIImage systemImageNamed:icons[control]];
@@ -985,6 +995,9 @@ static const NSUInteger GSHistoryShown = 100;
         if (control == 31)
             cell.detailTextLabel.text = GSL(@"Uploads Google Photos no longer has, and queue "
                                             @"files that are damaged or left over.");
+        if (control == 38)
+            cell.detailTextLabel.text = GSL(@"Copy photos and videos to more Google accounts, "
+                                            @"without using their storage.");
         if (control == 22)
             cell.detailTextLabel.text = GSL(@"Delete items from this iPhone that are safely in "
                                             @"Google Photos.");
@@ -1119,6 +1132,10 @@ static const NSUInteger GSHistoryShown = 100;
     cell.detailTextLabel.text =
         [NSString stringWithFormat:@"%@ · %@\n%@", states[state ?: @""] ?: GSL(@"Checking status"),
                                    [self qualityTitle:job[@"quality"]], sizes];
+    NSString *copyFor = GSCopyJobLine(job);
+    if (copyFor)
+        cell.detailTextLabel.text =
+            [NSString stringWithFormat:@"%@\n%@", copyFor, cell.detailTextLabel.text];
     cell.imageView.image =
         [UIImage systemImageNamed:[state isEqual:@"completed"] ? @"checkmark.circle.fill"
                                   : [state isEqual:@"failed"]  ? @"exclamationmark.circle"
@@ -1493,6 +1510,10 @@ static const NSUInteger GSHistoryShown = 100;
                              : control == 24 ? [GSProblemsController new]
                              : control == 31 ? [GSIntegrityController new]
                                              : nil;
+#if GS_JAILED
+    if (control == 38)
+        tool = [GSCopyController new];
+#endif
     if (tool) {
         [self.navigationController pushViewController:tool animated:YES];
         return;

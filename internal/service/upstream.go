@@ -24,6 +24,9 @@ func Initialize(root string) (*Engine, error) {
 	return e, nil
 }
 func accountExists(email string) bool {
+	if strings.HasPrefix(email, copyPrefix) {
+		return true // "begin" checks it is a configured copy account (copy.go).
+	}
 	for _, a := range (&backend.ConfigManager{}).GetAccounts().Accounts {
 		if a.Email == email {
 			return true

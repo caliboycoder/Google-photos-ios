@@ -31,12 +31,18 @@ func (e *Engine) Tick() {
 	}
 	now := time.Now().Unix()
 	defer e.tickAlbums()
-	for _, j := range e.state.Jobs {
+	// The main account's uploads go first; copies for other accounts fill free slots.
+	ordered := make([]*Job, 0, len(e.state.Jobs))
+	for _, copies := range []bool{false, true} {
+		for _, j := range e.state.Jobs {
+			if j.Copy == copies && j.State == "pending" && j.Next <= now {
+				ordered = append(ordered, j)
+			}
+		}
+	}
+	for _, j := range ordered {
 		if len(e.active) >= e.state.Options.Concurrent {
 			return
-		}
-		if j.State != "pending" || j.Next > now {
-			continue
 		}
 		// Missing/expired host authorization waits without consuming retry budget.
 		if e.nativeAuthorization(j.Account) == "waiting" {
@@ -122,8 +128,10 @@ func (e *Engine) execute(ctx context.Context, snapshot Job, paths []string) {
 		if j.StartedMs > 0 {
 			j.DurationMs = max(time.Now().UnixMilli()-j.StartedMs, 1)
 		}
-		e.recordUploaded(uploadedRecord{Asset: j.Asset, Completed: j.Completed, Quality: j.Quality, Account: j.Account})
-		e.recordUploadedFiles(jobFileKeys(j))
+		if !j.Copy {
+			e.recordUploaded(uploadedRecord{Asset: j.Asset, Completed: j.Completed, Quality: j.Quality, Account: j.Account})
+			e.recordUploadedFiles(jobFileKeys(j))
+		}
 		j.MediaKey = key
 		j.MediaKeys = appendUnique(j.MediaKeys, key)
 		for _, r := range j.Resources { // Parts committed by an earlier attempt.
@@ -172,6 +180,9 @@ func (e *Engine) execute(ctx context.Context, snapshot Job, paths []string) {
 	}
 	if e.save() == nil && (j.State == "completed" || j.State == "cancelled") {
 		_ = os.RemoveAll(e.jobDir(j.ID))
+		if j.Copy {
+			_ = e.retireCopies()
+		}
 	}
 }
 

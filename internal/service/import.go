@@ -46,6 +46,10 @@ func (e *Engine) begin(r Request, owner string) (any, error) {
 	if !validQuality(r.Quality) || r.Account == "" || !validAsset(r.Asset) {
 		return nil, errRequest
 	}
+	copyKeys, err := e.beginCopy(r)
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
 	var total int64
 	for _, f := range r.Resources {
@@ -63,7 +67,7 @@ func (e *Engine) begin(r Request, owner string) (any, error) {
 	if err := os.Mkdir(e.jobDir(id), 0700); err != nil {
 		return nil, err
 	}
-	j := &Job{ID: id, Account: r.Account, Quality: r.Quality, Resources: r.Resources, State: "importing", Created: time.Now().Unix(), Timestamp: r.Timestamp, Total: total, Owner: owner, Asset: r.Asset, Reupload: r.Reupload}
+	j := &Job{ID: id, Account: r.Account, Quality: r.Quality, Resources: r.Resources, State: "importing", Created: time.Now().Unix(), Timestamp: r.Timestamp, Total: total, Owner: owner, Asset: r.Asset, Reupload: r.Reupload, Copy: r.Copy, CopyKeys: copyKeys}
 	if c := e.state.AlbumConfigs[r.Account]; c != nil && c.Enabled {
 		j.AlbumTargets = []string{c.TargetID}
 	}
@@ -143,6 +147,10 @@ func (e *Engine) seal(j *Job) (any, error) {
 	}
 	fingerprint := hex.EncodeToString(h.Sum(nil))
 	delete(e.importHashes, j.ID)
+	if j.Copy {
+		j.Fingerprint = fingerprint
+		return e.sealCopy(j)
+	}
 	var exhausted *Job
 	for _, old := range e.state.Jobs {
 		// Older builds could mark original completed from a saver hash match.

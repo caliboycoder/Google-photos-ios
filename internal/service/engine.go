@@ -37,8 +37,12 @@ type Engine struct {
 	// uploadedFiles: files known to be uploaded, by account, name, size and date
 	// (files.go); guarded by mu.
 	uploadedFiles map[fileKey]struct{}
-	wg            sync.WaitGroup
-	fault         bool
+	// Copy to other accounts (copy.go): configuration and ledger; guarded by mu.
+	copyCfg copyConfig
+	copied  map[fileKey]struct{}
+	skipped map[fileKey]struct{}
+	wg      sync.WaitGroup
+	fault   bool
 	// remote: downloads from links and network servers (network.go); own lock.
 	remote remoteState
 }
@@ -110,6 +114,10 @@ func Open(root string, runner Runner) (*Engine, error) {
 	en.recordCompletedJobs()
 	en.loadUploadedFiles()
 	en.recordCompletedFiles()
+	en.loadCopy()
+	if e = en.retireCopies(); e != nil {
+		return nil, e
+	}
 	return en, nil
 }
 func (e *Engine) jobDir(id string) string { return filepath.Join(e.root, "media", id) }

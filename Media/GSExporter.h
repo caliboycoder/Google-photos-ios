@@ -19,7 +19,8 @@ NSString *GSImportFiles(NSArray<NSURL *> *files, NSString *account, NSString *qu
 NSString *GSImportFilesForAsset(NSArray<NSURL *> *files, NSString *account, NSString *quality,
                                 NSDate *date, NSString *asset, NSError **error);
 // Same; options @"reupload" YES: replace a completed upload of the same media that
-// Google Photos no longer has, instead of being absorbed by it.
+// Google Photos no longer has, instead of being absorbed by it. @"copy" {a: asset
+// identifier, m: modification time}: a copy for another account (account "copy:<email>").
 NSString *GSImportFilesWithOptions(NSArray<NSURL *> *files, NSString *account, NSString *quality,
                                    NSDate *date, NSString *asset, NSDictionary *options,
                                    NSError **error);

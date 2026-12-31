@@ -74,6 +74,10 @@ type Job struct {
 	// Aliases are file keys (files.go, hex) of imports of the same media under another
 	// name or date that this job absorbed; they share its state in "file_states".
 	Aliases []string `json:"aliases,omitempty"`
+	// Copy: a copy for another account (copy.go); CopyKeys are the ledger keys (hex) of
+	// the library items it stands for.
+	Copy     bool     `json:"copy,omitempty"`
+	CopyKeys []string `json:"copyKeys,omitempty"`
 }
 type State struct {
 	AlbumConfigs       map[string]*AlbumConfig `json:"albumConfigs,omitempty"`
@@ -123,6 +127,11 @@ type Request struct {
 	Length int `json:"length,omitempty"`
 	// Files are the files "file_states" asks about (files.go).
 	Files []FileRef `json:"files,omitempty"`
+	// Copy and CopyKey mark a "begin" for a copy account; CopyItems are the items
+	// "copy_states" asks about (copy.go).
+	Copy      bool       `json:"copy,omitempty"`
+	CopyKey   *CopyItem  `json:"copyKey,omitempty"`
+	CopyItems []CopyItem `json:"copyItems,omitempty"`
 }
 type Progress struct {
 	State           string
@@ -138,3 +147,6 @@ var errRequest = errors.New("invalid request")
 // state (usually no free space); it refuses work until restarted.
 var errQueueFull = errors.New("queue full")
 var errStorage = errors.New("storage error; restart after checking free space")
+
+// errCopySelf: the account to receive copies is the one Google Photos backs up to.
+var errCopySelf = errors.New("copy account is the backup account")

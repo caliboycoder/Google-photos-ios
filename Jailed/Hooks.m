@@ -8,6 +8,7 @@
 #import "../Native/GSPhotosIntegration.h"
 #import "../Native/GSAccountConnection.h"
 #import "../Native/GSUploadMonitor.h"
+#import "../Media/GSCopySync.h"
 #import "SideloadKeychain.h"
 #import "SideloadIdentity.h"
 
@@ -49,7 +50,18 @@ __attribute__((constructor)) static void GSLoadJailed(void) {
                              queue:NSOperationQueue.mainQueue
                         usingBlock:^(NSNotification *note) {
                             GSResumeAccountConnection();
+                            GSCopyCheck();
                         }];
+            // Automatic copying to other accounts (off until turned on): look for new
+            // photos while the app is open.
+            [NSTimer
+                scheduledTimerWithTimeInterval:30
+                                       repeats:YES
+                                         block:^(NSTimer *timer) {
+                                             if (UIApplication.sharedApplication.applicationState ==
+                                                 UIApplicationStateActive)
+                                                 GSCopyCheck();
+                                         }];
             GSInstallAccountMenu();
             GSStartBackupIntegration();
             Method activity = class_getInstanceMethod(UIActivityViewController.class,

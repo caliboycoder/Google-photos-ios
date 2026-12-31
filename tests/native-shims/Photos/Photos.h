@@ -1,5 +1,5 @@
 #import <Foundation/Foundation.h>
-@class PHFetchResult;
+@class PHFetchResult<__covariant ObjectType>;
 typedef NS_ENUM(NSInteger, PHAssetMediaType) {
     PHAssetMediaTypeUnknown = 0,
     PHAssetMediaTypeImage = 1,
@@ -18,6 +18,10 @@ typedef NS_ENUM(NSInteger, PHAssetResourceType) {
     PHAssetResourceTypePairedVideo = 9,
     PHAssetResourceTypeFullSizePairedVideo = 10
 };
+@interface PHFetchOptions : NSObject
+@property (nonatomic, copy) NSArray<NSSortDescriptor *> *sortDescriptors;
+@property (nonatomic, strong) NSPredicate *predicate;
+@end
 @interface PHAsset : NSObject
 @property (nonatomic, copy) NSString *localIdentifier;
 @property (nonatomic, strong) NSDate *creationDate;
@@ -25,6 +29,7 @@ typedef NS_ENUM(NSInteger, PHAssetResourceType) {
 @property (nonatomic) PHAssetMediaType mediaType;
 @property (nonatomic) PHAssetMediaSubtype mediaSubtypes;
 + (PHFetchResult *)fetchAssetsWithLocalIdentifiers:(NSArray *)identifiers options:(id)options;
++ (PHFetchResult<PHAsset *> *)fetchAssetsWithOptions:(PHFetchOptions *)options;
 @end
 @interface PHAssetResource : NSObject
 @property (nonatomic) PHAssetResourceType type;
@@ -43,6 +48,8 @@ typedef NS_ENUM(NSInteger, PHAssetResourceType) {
                           options:(PHAssetResourceRequestOptions *)options
                 completionHandler:(void (^)(NSError *))completion;
 @end
-@interface PHFetchResult : NSObject
-- (void)enumerateObjectsUsingBlock:(void (^)(PHAsset *, NSUInteger, BOOL *))block;
+@interface PHFetchResult<__covariant ObjectType> : NSObject
+@property (nonatomic, readonly) NSUInteger count;
+- (NSArray<ObjectType> *)objectsAtIndexes:(NSIndexSet *)indexes;
+- (void)enumerateObjectsUsingBlock:(void (^)(ObjectType, NSUInteger, BOOL *))block;
 @end

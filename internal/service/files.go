@@ -128,7 +128,7 @@ func (e *Engine) recordUploadedFiles(keys []fileKey) {
 func (e *Engine) recordCompletedFiles() {
 	var keys []fileKey
 	for _, j := range e.state.Jobs {
-		if j.State == "completed" {
+		if j.State == "completed" && !j.Copy {
 			keys = append(keys, jobFileKeys(j)...)
 		}
 	}
