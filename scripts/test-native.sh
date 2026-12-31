@@ -144,6 +144,8 @@ if [[ ${1:-all} == jailed || ${1:-all} == all ]]; then
   # Copy to other accounts: what is queued, when, and when it stops
   clang -fobjc-arc -Wall -Itests/native-shims -framework Foundation Media/GSCopySync.m tests/copy_sync.m -o .build/copy-sync-test
   .build/copy-sync-test
+  # The sign-in window of the Mac copy tool (scripts/mac-copy.sh)
+  clang -fobjc-arc -Wall -Werror -framework Cocoa -framework WebKit tools/mac/signin.m -o .build/gpcopy-signin
   # Upload queue time estimate
   clang -fobjc-arc -Wall -Werror -IShared -framework Foundation Media/GSQueueEstimate.m tests/queue_estimate.m -o .build/queue-estimate-test
   .build/queue-estimate-test

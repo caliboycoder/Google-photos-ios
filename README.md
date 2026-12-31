@@ -101,6 +101,15 @@ Changes on top of [tqmane/gunshot](https://github.com/tqmane/gunshot). Download:
 
 ---
 
+### Copy a library to other accounts from a Mac
+
+For photos that exist only in Google Photos, `bash scripts/mac-copy.sh` (needs Go, the Xcode command line tools, Python 3 and `brew install exiftool`) copies one account's library to other accounts through the same Pixel profile:
+
+1. Sign in to the account that has the photos, and to each account that should receive them. Sign-ins are kept in the Mac's keychain.
+2. **Copy photos** asks how many to copy this time (any number, or all), oldest or newest first. Run it again to continue; finished files are not copied again, and Ctrl-C is safe.
+
+Each file is downloaded once, checked against Google's fingerprint of the original, uploaded to the accounts that lack it and deleted from the Mac. Photos are copied byte for byte, and Live Photos as a pair. A video that has no location inside, while Google Photos lists one, gets it written into the file (nothing is re-encoded). The source account is only read. Not copied: the trash, albums, favourites and descriptions added in Google Photos. Library reading follows [xob0t/google_photos_mobile_client](https://github.com/xob0t/google_photos_mobile_client) (MIT); the sign-in flow is adapted from [g8row/PhotosBackup](https://github.com/g8row/PhotosBackup) (MIT).
+
 ## 📱 Screenshots
 
 <p>

@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -53,6 +54,9 @@ type GunshotLibraryItem struct {
 	Motion bool // A photo with a video part (Live Photo, motion photo).
 	// Location: Google Photos knows where it was taken.
 	Location     bool
+	Latitude     float64
+	Longitude    float64
+	Archived     bool
 	Trashed      bool
 	Original     bool  // Stored in original quality.
 	QuotaBytes   int64 // Storage the account is charged for it.
@@ -66,8 +70,17 @@ type GunshotDownloadLink struct {
 	URL   string
 }
 
-// GunshotLibrary reads the library of one account. It is not safe for concurrent use.
-type GunshotLibrary struct{ api *Api }
+// GunshotLibrary reads the library of one account. Safe for concurrent use.
+type GunshotLibrary struct {
+	api *Api
+	mu  sync.Mutex // Guards the sign-in token.
+}
+
+func (l *GunshotLibrary) bearer() (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.api.BearerToken()
+}
 
 // GunshotOpenLibrary reads the library the credential belongs to. The credential is not
 // stored.
@@ -76,7 +89,7 @@ func GunshotOpenLibrary(credential string) (*GunshotLibrary, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &GunshotLibrary{api}, nil
+	return &GunshotLibrary{api: api}, nil
 }
 
 // pbField is one field of a protobuf message read without a schema.
@@ -227,7 +240,7 @@ func printable(b []byte) bool {
 }
 
 func (l *GunshotLibrary) post(ctx context.Context, endpoint string, body []byte) ([]byte, error) {
-	bearer, err := l.api.BearerToken()
+	bearer, err := l.bearer()
 	if err != nil {
 		return nil, errors.New("Google did not give access to the account")
 	}
@@ -313,6 +326,12 @@ func parseLibraryItem(d []byte) (GunshotLibraryItem, bool) {
 		}
 	}
 	item.Location = pbHas(d, 17, 1, 1) && pbHas(d, 17, 1, 2)
+	if item.Location {
+		// Signed degrees times 10^7.
+		item.Latitude = float64(int32(uint32(pbNumber(d, 17, 1, 1)))) / 1e7
+		item.Longitude = float64(int32(uint32(pbNumber(d, 17, 1, 2)))) / 1e7
+	}
+	item.Archived = pbNumber(meta, 29, 1) == 1
 	item.Video = pbHas(media, 3)
 	item.Motion = !item.Video && pbHas(media, 5, 2, 4)
 	return item, true
@@ -454,7 +473,7 @@ func (l *GunshotLibrary) Download(ctx context.Context, link string, w io.Writer,
 		}
 		req.Header.Set("User-Agent", l.api.userAgent)
 		if signed {
-			bearer, err := l.api.BearerToken()
+			bearer, err := l.bearer()
 			if err != nil {
 				return 0, errors.New("Google did not give access to the account")
 			}
