@@ -26,7 +26,7 @@ func roleAllowed(role, op string) bool {
 		return role == "photos" || role == "googlephotos"
 	case "account_native", "native_bearer", "native_bearer_clear":
 		return role == "googlephotos"
-	case "copy_add", "copy_remove", "copy_settings", "copy_cancel", "integrity_fix", "album_retarget", "album_configure", "album_retry", "album_resolve", "configure", "account_add", "account_remove", "account_select":
+	case "remote_source_test", "copy_add", "copy_remove", "copy_settings", "copy_cancel", "integrity_fix", "album_retarget", "album_configure", "album_retry", "album_resolve", "configure", "account_add", "account_remove", "account_select":
 		return role == "settings" || role == "googlephotos"
 	default:
 		return false

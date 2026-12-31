@@ -1,4 +1,5 @@
 #import "GSCopyController.h"
+#import "GSSourceTest.h"
 #import "../Media/GSCopySync.h"
 #import "../Shared/GSLocalization.h"
 #import "../Shared/IPCProtocol.h"
@@ -89,9 +90,11 @@
 @property (nonatomic) BOOL automatic, signingIn, loading, counting;
 @property (nonatomic) NSTimeInterval counted;
 @property (nonatomic, strong) NSTimer *timer;
+@property (nonatomic, copy) NSString *testing;
 @end
 
-static const NSInteger GSCopyAccountsSection = 0, GSCopyNewSection = 1, GSCopyAllSection = 2;
+static const NSInteger GSCopyAccountsSection = 0, GSCopyNewSection = 1, GSCopyAllSection = 2,
+                       GSCopySourceSection = 3;
 
 @implementation GSCopyController
 - (void)viewDidLoad {
@@ -123,11 +126,13 @@ static const NSInteger GSCopyAccountsSection = 0, GSCopyNewSection = 1, GSCopyAl
     __weak GSCopyController *weak = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSDictionary *list = GSRequest(@{@"op" : @"copy_list"}, nil);
+        NSString *testing = GSSourceTestProgress();
         dispatch_async(dispatch_get_main_queue(), ^{
             GSCopyController *view = weak;
             if (!view)
                 return;
             view.loading = NO;
+            view.testing = testing;
             NSArray *accounts = [list isKindOfClass:NSDictionary.class] ? list[@"accounts"] : nil;
             if (![accounts isKindOfClass:NSArray.class])
                 return;
@@ -168,18 +173,28 @@ static const NSInteger GSCopyAccountsSection = 0, GSCopyNewSection = 1, GSCopyAl
         [self.tableView reloadData];
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 3;
+    return 4;
 }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     // "Add account…" goes away at the core's limit of 10.
-    return section == GSCopyAccountsSection ? self.accounts.count + (self.accounts.count < 10) : 1;
+    if (section == GSCopyAccountsSection)
+        return self.accounts.count + (self.accounts.count < 10);
+    // The test, and its last result.
+    return section == GSCopySourceSection && GSSourceTestReport() ? 2 : 1;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    if (section == GSCopySourceSection)
+        return GSL(@"Photos only in Google Photos");
     return section == GSCopyAccountsSection ? GSL(@"Accounts that receive copies")
            : section == GSCopyNewSection    ? GSL(@"New photos and videos")
                                             : GSL(@"Photos already on this iPhone");
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == GSCopySourceSection)
+        return GSL(@"A test before copying these is added. It reads the list of an account's "
+                   @"photos and downloads up to three of them to check they are the originals. "
+                   @"Nothing is uploaded or changed, and the sign-in is not saved. It can "
+                   @"download several hundred MB, so use Wi-Fi.");
     if (section == GSCopyAccountsSection)
         return GSL(@"Copies are uploaded through Pixel in original quality and do not use the "
                    @"account's storage. Each account is signed in once; the sign-in stays on this "
@@ -265,6 +280,20 @@ static const NSInteger GSCopyAccountsSection = 0, GSCopyNewSection = 1, GSCopyAl
                       action:@selector(automaticChanged:)
             forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = toggle;
+    } else if (path.section == GSCopySourceSection) {
+        if (path.row == 1) {
+            cell.textLabel.text = GSL(@"Test result");
+            cell.imageView.image = [UIImage systemImageNamed:@"doc.text"];
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        } else {
+            BOOL running = GSSourceTestRunning();
+            cell.textLabel.text =
+                running ? GSL(@"Stop the test") : GSL(@"Test an account's photos…");
+            cell.textLabel.textColor = running ? UIColor.systemRedColor : tableView.tintColor;
+            cell.detailTextLabel.text = running ? self.testing : nil;
+            cell.imageView.image =
+                [UIImage systemImageNamed:running ? @"stop.circle" : @"icloud.and.arrow.down"];
+        }
     } else {
         BOOL running = [self copyingAll];
         cell.textLabel.text = running ? GSL(@"Stop copying") : GSL(@"Copy all photos and videos");
@@ -284,6 +313,17 @@ static const NSInteger GSCopyAccountsSection = 0, GSCopyNewSection = 1, GSCopyAl
             [self removeAccount:self.accounts[path.row] path:path];
         else if (!self.signingIn)
             [self addAccount];
+        return;
+    }
+    if (path.section == GSCopySourceSection) {
+        if (path.row == 1) {
+            [self.navigationController pushViewController:[GSSourceReportController new]
+                                                 animated:YES];
+        } else if (GSSourceTestRunning()) {
+            GSSourceTestStop();
+        } else if (!self.signingIn) {
+            [self testAccount];
+        }
         return;
     }
     if (path.section != GSCopyAllSection || !self.accounts.count)
@@ -329,12 +369,39 @@ static const NSInteger GSCopyAccountsSection = 0, GSCopyNewSection = 1, GSCopyAl
                                           }]];
     [self presentViewController:ask animated:YES completion:nil];
 }
-- (void)signIn {
-    GSCopySignInController *web = [GSCopySignInController new];
+- (void)testAccount {
+    UIAlertController *ask = [UIAlertController
+        alertControllerWithTitle:GSL(@"Test an account's photos…")
+                         message:GSL(@"Sign in to the Google account that holds the photos you "
+                                     @"want to copy. Keep Google Photos open until the result "
+                                     @"appears.")
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [ask addAction:[UIAlertAction actionWithTitle:GSL(@"Cancel")
+                                            style:UIAlertActionStyleCancel
+                                          handler:nil]];
     __weak GSCopyController *weak = self;
-    web.token = ^(NSString *token) {
+    [ask addAction:[UIAlertAction actionWithTitle:GSL(@"Sign in")
+                                            style:UIAlertActionStyleDefault
+                                          handler:^(UIAlertAction *action) {
+                                              [weak signInThen:^(NSString *token) {
+                                                  if (!GSSourceTestStart(token))
+                                                      [weak message:GSL(@"The test could not "
+                                                                        @"start. Check the free "
+                                                                        @"space on this iPhone.")];
+                                                  [weak.tableView reloadData];
+                                              }];
+                                          }]];
+    [self presentViewController:ask animated:YES completion:nil];
+}
+- (void)signIn {
+    __weak GSCopyController *weak = self;
+    [self signInThen:^(NSString *token) {
         [weak finishSignIn:token];
-    };
+    }];
+}
+- (void)signInThen:(void (^)(NSString *token))then {
+    GSCopySignInController *web = [GSCopySignInController new];
+    web.token = then;
     UINavigationController *navigation =
         [[UINavigationController alloc] initWithRootViewController:web];
     [self presentViewController:navigation animated:YES completion:nil];

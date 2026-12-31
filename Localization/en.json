@@ -567,5 +567,14 @@
   "Upload every photo and video on this iPhone to each account that receives copies? Items already copied are skipped. Keep Google Photos open.": "Upload every photo and video on this iPhone to each account that receives copies? Items already copied are skipped. Keep Google Photos open.",
   "Stop, keep queued uploads": "Stop, keep queued uploads",
   "Stop and cancel queued copies": "Stop and cancel queued copies",
-  "Copy photos and videos to more Google accounts, without using their storage.": "Copy photos and videos to more Google accounts, without using their storage."
+  "Copy photos and videos to more Google accounts, without using their storage.": "Copy photos and videos to more Google accounts, without using their storage.",
+  "Listing the library: %lu items so far": "Listing the library: %lu items so far",
+  "Downloading a test file: %@ of %@": "Downloading a test file: %@ of %@",
+  "Test result": "Test result",
+  "Photos only in Google Photos": "Photos only in Google Photos",
+  "A test before copying these is added. It reads the list of an account's photos and downloads up to three of them to check they are the originals. Nothing is uploaded or changed, and the sign-in is not saved. It can download several hundred MB, so use Wi-Fi.": "A test before copying these is added. It reads the list of an account's photos and downloads up to three of them to check they are the originals. Nothing is uploaded or changed, and the sign-in is not saved. It can download several hundred MB, so use Wi-Fi.",
+  "Stop the test": "Stop the test",
+  "Test an account's photos…": "Test an account's photos…",
+  "Sign in to the Google account that holds the photos you want to copy. Keep Google Photos open until the result appears.": "Sign in to the Google account that holds the photos you want to copy. Keep Google Photos open until the result appears.",
+  "The test could not start. Check the free space on this iPhone.": "The test could not start. Check the free space on this iPhone."
 }

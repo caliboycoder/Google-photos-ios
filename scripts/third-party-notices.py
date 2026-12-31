@@ -27,8 +27,9 @@ parts.extend(
 )
 parts.extend(
     [
-        "gpmc album collection protocol mask — MIT License\n"
-        "Source: https://github.com/xob0t/gpmc/tree/94b1b267ca6819da542d4330a7dd216747eb0437",
+        "gpmc album collection protocol mask and library reading requests — MIT License\n"
+        "Sources: https://github.com/xob0t/gpmc/tree/94b1b267ca6819da542d4330a7dd216747eb0437\n"
+        "https://github.com/xob0t/google_photos_mobile_client",
         pathlib.Path("GotohpCore/GPMC-LICENSE").read_text(),
     ]
 )

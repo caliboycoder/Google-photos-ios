@@ -35,6 +35,7 @@ func TestRolePermissions(t *testing.T) {
 		"copy_list":           "photos googlephotos settings",
 		"copy_states":         "photos googlephotos settings",
 		"copy_add":            "googlephotos settings",
+		"remote_source_test":  "googlephotos settings",
 		"copy_remove":         "googlephotos settings",
 		"copy_settings":       "googlephotos settings",
 		"copy_cancel":         "googlephotos settings",

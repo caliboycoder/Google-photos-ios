@@ -567,5 +567,14 @@
   "Upload every photo and video on this iPhone to each account that receives copies? Items already copied are skipped. Keep Google Photos open.": "この iPhone のすべての写真と動画を各コピー先アカウントにアップロードしますか？コピー済みの項目はスキップします。Google Photos を開いたままにしてください。",
   "Stop, keep queued uploads": "停止（キュー内のアップロードは残す）",
   "Stop and cancel queued copies": "停止してキュー内のコピーを取り消す",
-  "Copy photos and videos to more Google accounts, without using their storage.": "保存容量を使わずに、写真と動画を他の Google アカウントにもコピーします。"
+  "Copy photos and videos to more Google accounts, without using their storage.": "保存容量を使わずに、写真と動画を他の Google アカウントにもコピーします。",
+  "Listing the library: %lu items so far": "ライブラリを読み込み中：%lu 件",
+  "Downloading a test file: %@ of %@": "テストファイルをダウンロード中：%@ / %@",
+  "Test result": "テスト結果",
+  "Photos only in Google Photos": "Google Photos にのみある写真",
+  "A test before copying these is added. It reads the list of an account's photos and downloads up to three of them to check they are the originals. Nothing is uploaded or changed, and the sign-in is not saved. It can download several hundred MB, so use Wi-Fi.": "これらの写真のコピー機能を追加する前のテストです。アカウントの写真一覧を読み込み、最大 3 件をダウンロードして元のファイルかどうかを確認します。何もアップロードも変更もせず、ログイン情報も保存しません。数百 MB をダウンロードすることがあるので、Wi-Fi を使ってください。",
+  "Stop the test": "テストを停止",
+  "Test an account's photos…": "アカウントの写真をテスト…",
+  "Sign in to the Google account that holds the photos you want to copy. Keep Google Photos open until the result appears.": "コピーしたい写真がある Google アカウントにログインしてください。結果が表示されるまで Google Photos を開いたままにしてください。",
+  "The test could not start. Check the free space on this iPhone.": "テストを開始できませんでした。この iPhone の空き容量を確認してください。"
 }

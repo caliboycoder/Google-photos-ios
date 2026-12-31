@@ -567,5 +567,14 @@
   "Upload every photo and video on this iPhone to each account that receives copies? Items already copied are skipped. Keep Google Photos open.": "将此 iPhone 上的所有照片和视频上传到每个接收副本的账户？已复制的项目会跳过。请保持 Google 相册打开。",
   "Stop, keep queued uploads": "停止，保留排队中的上传",
   "Stop and cancel queued copies": "停止并取消排队中的副本",
-  "Copy photos and videos to more Google accounts, without using their storage.": "将照片和视频复制到更多 Google 账户，且不占用其存储空间。"
+  "Copy photos and videos to more Google accounts, without using their storage.": "将照片和视频复制到更多 Google 账户，且不占用其存储空间。",
+  "Listing the library: %lu items so far": "正在读取图库：已读取 %lu 项",
+  "Downloading a test file: %@ of %@": "正在下载测试文件：%@ / %@",
+  "Test result": "测试结果",
+  "Photos only in Google Photos": "仅在 Google 相册中的照片",
+  "A test before copying these is added. It reads the list of an account's photos and downloads up to three of them to check they are the originals. Nothing is uploaded or changed, and the sign-in is not saved. It can download several hundred MB, so use Wi-Fi.": "这是添加复制这些照片功能之前的测试。它会读取账户的照片列表，并下载最多三项来确认是否为原始文件。不会上传或更改任何内容，也不会保存登录信息。下载量可能有几百 MB，请使用 Wi-Fi。",
+  "Stop the test": "停止测试",
+  "Test an account's photos…": "测试账户中的照片…",
+  "Sign in to the Google account that holds the photos you want to copy. Keep Google Photos open until the result appears.": "请登录存有要复制照片的 Google 账户。在结果出现前请保持 Google 相册打开。",
+  "The test could not start. Check the free space on this iPhone.": "无法开始测试。请检查此 iPhone 的可用空间。"
 }

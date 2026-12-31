@@ -567,5 +567,14 @@
   "Upload every photo and video on this iPhone to each account that receives copies? Items already copied are skipped. Keep Google Photos open.": "Tải mọi ảnh và video trên iPhone này lên từng tài khoản nhận bản sao? Mục đã sao chép sẽ được bỏ qua. Hãy giữ Google Photos mở.",
   "Stop, keep queued uploads": "Dừng, giữ các mục đang chờ tải lên",
   "Stop and cancel queued copies": "Dừng và hủy các bản sao đang chờ",
-  "Copy photos and videos to more Google accounts, without using their storage.": "Sao chép ảnh và video sang thêm các tài khoản Google mà không chiếm dung lượng của chúng."
+  "Copy photos and videos to more Google accounts, without using their storage.": "Sao chép ảnh và video sang thêm các tài khoản Google mà không chiếm dung lượng của chúng.",
+  "Listing the library: %lu items so far": "Đang đọc thư viện: %lu mục",
+  "Downloading a test file: %@ of %@": "Đang tải tệp thử: %@ / %@",
+  "Test result": "Kết quả kiểm tra",
+  "Photos only in Google Photos": "Ảnh chỉ có trong Google Photos",
+  "A test before copying these is added. It reads the list of an account's photos and downloads up to three of them to check they are the originals. Nothing is uploaded or changed, and the sign-in is not saved. It can download several hundred MB, so use Wi-Fi.": "Đây là bước kiểm tra trước khi thêm tính năng sao chép các ảnh này. Ứng dụng đọc danh sách ảnh của một tài khoản và tải tối đa ba ảnh để kiểm tra đó có phải tệp gốc không. Không tải lên hay thay đổi gì, và không lưu thông tin đăng nhập. Có thể tải về vài trăm MB, vì vậy hãy dùng Wi-Fi.",
+  "Stop the test": "Dừng kiểm tra",
+  "Test an account's photos…": "Kiểm tra ảnh của một tài khoản…",
+  "Sign in to the Google account that holds the photos you want to copy. Keep Google Photos open until the result appears.": "Đăng nhập tài khoản Google đang chứa các ảnh bạn muốn sao chép. Giữ Google Photos mở cho đến khi có kết quả.",
+  "The test could not start. Check the free space on this iPhone.": "Không thể bắt đầu kiểm tra. Hãy kiểm tra dung lượng trống của iPhone này."
 }

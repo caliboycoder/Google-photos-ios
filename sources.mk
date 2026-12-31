@@ -11,6 +11,7 @@ GUNSHOT_HOST_FILES = \
 	Media/GSBatchPlan.m \
 	Media/GSCopySync.m \
 	UI/GSCopyController.m \
+	UI/GSSourceTest.m \
 	Media/GSFileItems.m \
 	Media/GSRemote.m \
 	Media/GSRemoteThumbnail.m \

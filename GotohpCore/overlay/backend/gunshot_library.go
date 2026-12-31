@@ -1,0 +1,482 @@
+package backend
+
+// Reading an account's library: list its items and download one's original file. Nothing
+// here changes the account. The requests and the response fields follow
+// xob0t/google_photos_mobile_client (MIT License, Copyright (c) 2024 xob0t).
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha1"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"google.golang.org/protobuf/encoding/protowire"
+)
+
+// Variables so that tests can use a local server.
+var (
+	libraryRetry            = DefaultRetryConfig()
+	libraryListEndpoint     = "https://photosdata-pa.googleapis.com/6439526531001121323/18047484249733410717"
+	libraryDownloadEndpoint = "https://photosdata-pa.googleapis.com/$rpc/social.frontend.photos.preparedownloaddata.v1.PhotosPrepareDownloadDataService/PhotosPrepareDownload"
+	libraryDownloadHosts    = []string{".googleusercontent.com", ".google.com", ".googleapis.com", ".googlevideo.com"}
+	libraryDownloadSchemes  = []string{"https"}
+)
+
+const (
+	libraryMaxPages    = 20000
+	libraryMaxResponse = 128 << 20
+)
+
+// GunshotLibraryItem is one item of a library listing.
+type GunshotLibraryItem struct {
+	MediaKey string
+	Name     string
+	Size     int64
+	Taken    int64  // Milliseconds since 1970, UTC.
+	SHA1     []byte // Of the original file; nil when the listing has none.
+	// Origin: 1 own upload, 3 from a partner, 4 from a shared album.
+	Origin int
+	Video  bool
+	Motion bool // A photo with a video part (Live Photo, motion photo).
+	// Location: Google Photos knows where it was taken.
+	Location     bool
+	Trashed      bool
+	Original     bool  // Stored in original quality.
+	QuotaBytes   int64 // Storage the account is charged for it.
+	NonCanonical bool
+	Shape        string // Field numbers and lengths only, for diagnosis.
+}
+
+// GunshotDownloadLink is one address in the reply about an item's download.
+type GunshotDownloadLink struct {
+	Field string // Where the reply holds it, for example "1.5.2.6".
+	URL   string
+}
+
+// GunshotLibrary reads the library of one account. It is not safe for concurrent use.
+type GunshotLibrary struct{ api *Api }
+
+// GunshotOpenLibrary reads the library the credential belongs to. The credential is not
+// stored.
+func GunshotOpenLibrary(credential string) (*GunshotLibrary, error) {
+	api, err := newAPIFromCredential(credential, "")
+	if err != nil {
+		return nil, err
+	}
+	return &GunshotLibrary{api}, nil
+}
+
+// pbField is one field of a protobuf message read without a schema.
+type pbField struct {
+	num    protowire.Number
+	typ    protowire.Type
+	number uint64 // Varint and fixed values.
+	data   []byte // Length-delimited values.
+	raw    []byte // The whole field as sent.
+}
+
+func pbParse(b []byte) ([]pbField, error) {
+	var fields []pbField
+	for len(b) > 0 {
+		num, typ, n := protowire.ConsumeTag(b)
+		if n < 0 {
+			return nil, protowire.ParseError(n)
+		}
+		f := pbField{num: num, typ: typ}
+		var m int
+		switch typ {
+		case protowire.VarintType:
+			f.number, m = protowire.ConsumeVarint(b[n:])
+		case protowire.Fixed32Type:
+			var v uint32
+			v, m = protowire.ConsumeFixed32(b[n:])
+			f.number = uint64(v)
+		case protowire.Fixed64Type:
+			f.number, m = protowire.ConsumeFixed64(b[n:])
+		case protowire.BytesType:
+			f.data, m = protowire.ConsumeBytes(b[n:])
+		default:
+			m = protowire.ConsumeFieldValue(num, typ, b[n:])
+		}
+		if m < 0 {
+			return nil, protowire.ParseError(m)
+		}
+		f.raw = b[:n+m]
+		fields = append(fields, f)
+		b = b[n+m:]
+	}
+	return fields, nil
+}
+
+// pbGet follows field numbers to the first match.
+func pbGet(b []byte, path ...protowire.Number) (pbField, bool) {
+	var found pbField
+	for i, num := range path {
+		fields, err := pbParse(b)
+		if err != nil {
+			return pbField{}, false
+		}
+		index := slices.IndexFunc(fields, func(f pbField) bool { return f.num == num })
+		if index < 0 {
+			return pbField{}, false
+		}
+		found = fields[index]
+		if i < len(path)-1 {
+			if found.typ != protowire.BytesType {
+				return pbField{}, false
+			}
+			b = found.data
+		}
+	}
+	return found, true
+}
+
+func pbBytes(b []byte, path ...protowire.Number) []byte {
+	f, _ := pbGet(b, path...)
+	return f.data
+}
+
+func pbNumber(b []byte, path ...protowire.Number) uint64 {
+	f, _ := pbGet(b, path...)
+	return f.number
+}
+
+func pbHas(b []byte, path ...protowire.Number) bool {
+	_, ok := pbGet(b, path...)
+	return ok
+}
+
+// pbSet returns message with the string at path replaced by value.
+func pbSet(message []byte, value string, path ...protowire.Number) ([]byte, error) {
+	fields, err := pbParse(message)
+	if err != nil {
+		return nil, err
+	}
+	var out []byte
+	found := false
+	for _, f := range fields {
+		if f.num != path[0] || found || f.typ != protowire.BytesType {
+			out = append(out, f.raw...)
+			continue
+		}
+		found = true
+		data := []byte(value)
+		if len(path) > 1 {
+			if data, err = pbSet(f.data, value, path[1:]...); err != nil {
+				return nil, err
+			}
+		}
+		out = protowire.AppendBytes(protowire.AppendTag(out, f.num, protowire.BytesType), data)
+	}
+	if !found {
+		return nil, fmt.Errorf("request has no field %d", path[0])
+	}
+	return out, nil
+}
+
+// pbShape describes a message by field numbers, types and lengths, never by values.
+func pbShape(b []byte, depth int) string {
+	fields, err := pbParse(b)
+	if err != nil {
+		return ""
+	}
+	parts := make([]string, 0, len(fields))
+	for _, f := range fields {
+		if len(parts) >= 80 {
+			parts = append(parts, "...")
+			break
+		}
+		part := fmt.Sprint(f.num)
+		switch {
+		case f.typ != protowire.BytesType:
+			part += "v"
+		case depth > 0 && len(f.data) > 1 && !printable(f.data):
+			if inner := pbShape(f.data, depth-1); inner != "" {
+				part += "{" + inner + "}"
+				break
+			}
+			fallthrough
+		default:
+			part += fmt.Sprintf("s%d", len(f.data))
+		}
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, " ")
+}
+
+func printable(b []byte) bool {
+	for _, c := range b {
+		if c < 0x20 || c > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+func (l *GunshotLibrary) post(ctx context.Context, endpoint string, body []byte) ([]byte, error) {
+	bearer, err := l.api.BearerToken()
+	if err != nil {
+		return nil, errors.New("Google did not give access to the account")
+	}
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range map[string]string{
+			"Accept-Encoding":          "gzip",
+			"Accept-Language":          l.api.language,
+			"Content-Type":             "application/x-protobuf",
+			"User-Agent":               l.api.userAgent,
+			"Authorization":            "Bearer " + bearer,
+			"x-goog-ext-173412678-bin": "CgcIAhClARgC",
+			"x-goog-ext-174067345-bin": "CgIIAg==",
+		} {
+			req.Header.Set(k, v)
+		}
+		resp, err := l.api.client.Do(req)
+		if attempt < 3 && ctx.Err() == nil && ShouldRetry(resp, err) {
+			if resp != nil {
+				_ = resp.Body.Close()
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(CalculateBackoff(attempt, libraryRetry)):
+			}
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("request failed: %w", err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("request failed with status %d", resp.StatusCode)
+		}
+		data, err := ReadResponseBody(resp)
+		if err == nil && len(data) > libraryMaxResponse {
+			err = errors.New("response too large")
+		}
+		return data, err
+	}
+}
+
+func parseLibraryItem(d []byte) (GunshotLibraryItem, bool) {
+	item := GunshotLibraryItem{MediaKey: string(pbBytes(d, 1))}
+	if item.MediaKey == "" {
+		return item, false
+	}
+	meta, media := pbBytes(d, 2), pbBytes(d, 5)
+	item.Name = string(pbBytes(meta, 4))
+	item.Size = int64(pbNumber(meta, 10))
+	item.Taken = int64(pbNumber(meta, 7))
+	item.SHA1 = pbBytes(meta, 13, 1)
+	if len(item.SHA1) != sha1.Size {
+		item.SHA1 = nil
+		// The dedup key is the same hash in URL-safe base64.
+		key := strings.TrimRight(string(pbBytes(meta, 21, 1)), "=")
+		if b, err := base64.RawURLEncoding.DecodeString(key); err == nil && len(b) == sha1.Size {
+			item.SHA1 = b
+		}
+	}
+	item.Origin = int(pbNumber(meta, 30, 1))
+	item.Trashed = pbNumber(meta, 16, 3) != 0
+	item.Original = pbNumber(meta, 35, 3) == 2
+	item.QuotaBytes = int64(pbNumber(meta, 35, 2))
+	if fields, err := pbParse(meta); err == nil {
+		for _, f := range fields {
+			if f.num == 5 && pbNumber(f.data, 1) == 27 {
+				item.NonCanonical = true
+			}
+		}
+	}
+	item.Location = pbHas(d, 17, 1, 1) && pbHas(d, 17, 1, 2)
+	item.Video = pbHas(media, 3)
+	item.Motion = !item.Video && pbHas(media, 5, 2, 4)
+	return item, true
+}
+
+// List calls each for every item of the library, page by page.
+func (l *GunshotLibrary) List(ctx context.Context, each func(GunshotLibraryItem)) error {
+	state, err := base64.StdEncoding.DecodeString(libraryStateRequest)
+	if err != nil {
+		return err
+	}
+	page, err := base64.StdEncoding.DecodeString(libraryPageRequest)
+	if err != nil {
+		return err
+	}
+	request, seen := state, map[string]bool{}
+	for pages := 0; pages < libraryMaxPages; pages++ {
+		response, err := l.post(ctx, libraryListEndpoint, request)
+		if err != nil {
+			return err
+		}
+		root, ok := pbGet(response, 1)
+		if !ok {
+			return errors.New("unexpected library reply: " + pbShape(response, 2))
+		}
+		fields, err := pbParse(root.data)
+		if err != nil {
+			return err
+		}
+		token := ""
+		for _, f := range fields {
+			switch {
+			case f.num == 1 && f.typ == protowire.BytesType:
+				token = string(f.data)
+			case f.num == 2 && f.typ == protowire.BytesType:
+				if item, ok := parseLibraryItem(f.data); ok {
+					item.Shape = pbShape(f.data, 4)
+					each(item)
+				}
+			}
+		}
+		if token == "" {
+			return nil
+		}
+		if seen[token] {
+			return errors.New("library listing repeats a page")
+		}
+		seen[token] = true
+		if request, err = pbSet(page, token, 1, 4); err != nil {
+			return err
+		}
+	}
+	return errors.New("library listing has too many pages")
+}
+
+// DownloadLinks asks for the addresses of an item's files, the usual address of the
+// original file first. shape describes the reply.
+func (l *GunshotLibrary) DownloadLinks(ctx context.Context, mediaKey string) (links []GunshotDownloadLink, shape string, err error) {
+	template, err := base64.StdEncoding.DecodeString(downloadRequest)
+	if err != nil {
+		return nil, "", err
+	}
+	request, err := pbSet(template, mediaKey, 1, 1, 1)
+	if err != nil {
+		return nil, "", err
+	}
+	response, err := l.post(ctx, libraryDownloadEndpoint, request)
+	if err != nil {
+		return nil, "", err
+	}
+	var walk func(b []byte, path string, depth int)
+	walk = func(b []byte, path string, depth int) {
+		fields, err := pbParse(b)
+		if err != nil || depth > 8 {
+			return
+		}
+		for _, f := range fields {
+			if f.typ != protowire.BytesType {
+				continue
+			}
+			field := fmt.Sprintf("%s%d", path, f.num)
+			if bytes.HasPrefix(f.data, []byte("https://")) || bytes.HasPrefix(f.data, []byte("http://")) {
+				if printable(f.data) && len(links) < 16 {
+					links = append(links, GunshotDownloadLink{field, string(f.data)})
+				}
+				continue
+			}
+			walk(f.data, field+".", depth+1)
+		}
+	}
+	walk(response, "", 0)
+	slices.SortStableFunc(links, func(a, b GunshotDownloadLink) int {
+		return linkRank(a.Field) - linkRank(b.Field)
+	})
+	return links, pbShape(response, 6), nil
+}
+
+// linkRank orders addresses: the documented original, the rest of the file block, others.
+func linkRank(field string) int {
+	switch {
+	case field == "1.5.2.6":
+		return 0
+	case strings.HasPrefix(field, "1.5."):
+		return 1
+	}
+	return 2
+}
+
+func allowedDownload(u *url.URL) bool {
+	host := "." + strings.ToLower(u.Hostname())
+	return slices.Contains(libraryDownloadSchemes, u.Scheme) &&
+		slices.ContainsFunc(libraryDownloadHosts, func(suffix string) bool { return strings.HasSuffix(host, suffix) })
+}
+
+// Download writes the file at link to w, at most max bytes, and returns its size.
+func (l *GunshotLibrary) Download(ctx context.Context, link string, w io.Writer, max int64, progress func(done, total int64)) (int64, error) {
+	u, err := url.Parse(link)
+	if err != nil || !allowedDownload(u) {
+		return 0, errors.New("download address is not a Google address")
+	}
+	client := *l.api.client
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 || !allowedDownload(req.URL) {
+			return errors.New("download redirected to an unexpected address")
+		}
+		return nil
+	}
+	// The address usually carries its own permission; the sign-in is added only when
+	// Google asks for it.
+	for _, signed := range []bool{false, true} {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+		if err != nil {
+			return 0, err
+		}
+		req.Header.Set("User-Agent", l.api.userAgent)
+		if signed {
+			bearer, err := l.api.BearerToken()
+			if err != nil {
+				return 0, errors.New("Google did not give access to the account")
+			}
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, errors.New("download failed")
+		}
+		if !signed && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
+			_ = resp.Body.Close()
+			continue
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			return 0, fmt.Errorf("download failed with status %d", resp.StatusCode)
+		}
+		if resp.ContentLength > max {
+			return 0, errors.New("file is too large")
+		}
+		var done int64
+		buffer := make([]byte, 256<<10)
+		for {
+			n, readErr := resp.Body.Read(buffer)
+			if n > 0 {
+				if done+int64(n) > max {
+					return done, errors.New("file is too large")
+				}
+				if _, err := w.Write(buffer[:n]); err != nil {
+					return done, err
+				}
+				done += int64(n)
+				progress(done, resp.ContentLength)
+			}
+			if readErr == io.EOF {
+				return done, nil
+			}
+			if readErr != nil {
+				return done, errors.New("download was interrupted")
+			}
+		}
+	}
+	return 0, errors.New("download was refused")
+}
