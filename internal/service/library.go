@@ -388,6 +388,7 @@ func (e *Engine) libraryCopy(r Request) error {
 		slices.Reverse(pending)
 	}
 	librarycopy.FailedLast(pending, failedBefore)
+	copier.FailedBefore = failedBefore.Has
 	if r.Max > 0 && int64(len(pending)) > r.Max {
 		pending = pending[:r.Max]
 	}

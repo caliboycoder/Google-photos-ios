@@ -93,7 +93,7 @@ func (t *tool) menu() {
 		fmt.Printf("\nPixel copy\n  Copy from: %s\n  Copy to:   %s\n\n", source, targets)
 		fmt.Print("  1  Sign in to the account that has the photos\n  2  Add an account to copy to\n" +
 			"  3  Remove an account\n  4  Read the photo list of the source account\n  5  Copy photos\n" +
-			"  6  Show progress\n  q  Quit\n\n")
+			"  6  Show progress\n  7  Check the files that keep failing (writes a report)\n  q  Quit\n\n")
 		var err error
 		switch t.ask("Choose: ") {
 		case "1":
@@ -108,6 +108,8 @@ func (t *tool) menu() {
 			err = t.copy()
 		case "6":
 			err = t.status()
+		case "7":
+			err = t.diagnose()
 		case "q", "Q":
 			return
 		}
@@ -343,6 +345,7 @@ func (t *tool) copy() error {
 		return err
 	}
 	librarycopy.FailedLast(pending, failedBefore)
+	copier.FailedBefore = failedBefore.Has
 	pending = pending[:count]
 	size = 0
 	for _, item := range pending {

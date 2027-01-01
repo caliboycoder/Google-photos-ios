@@ -84,6 +84,11 @@ type Copier struct {
 	// Limit, when set, is told that Google limits downloads of a kind ("video", "Live
 	// Photo" or "photo") until a time; the zero time says the limit lifted.
 	Limit func(kind string, until time.Time)
+	// FailedBefore reports an item that failed in an earlier run. When the source again
+	// does not deliver it, that is no sign of a general problem and does not count
+	// towards FailureLimit: such items come last and together, and would otherwise end
+	// every run before the rest of them.
+	FailedBefore func(id string) bool
 
 	mu     sync.Mutex
 	paused map[string]time.Time
@@ -213,12 +218,15 @@ func (c *Copier) Run(ctx context.Context, items []Item) error {
 		if result.Err == nil && result.Bytes > 0 {
 			c.lifted(kindOf(item))
 		}
+		var fetching *fetchError
+		known := c.FailedBefore != nil && errors.As(result.Err, &fetching) && c.FailedBefore(item.ID)
 		mu.Lock()
 		defer mu.Unlock()
-		if result.Err != nil {
-			failures++
-		} else {
+		switch {
+		case result.Err == nil:
 			failures = 0
+		case !known:
+			failures++
 		}
 		c.Report(result)
 		if failures >= FailureLimit {
@@ -273,6 +281,12 @@ feed:
 	}
 	return context.Cause(ctx)
 }
+
+// fetchError: the source did not deliver the item.
+type fetchError struct{ err error }
+
+func (e *fetchError) Error() string { return e.err.Error() }
+func (e *fetchError) Unwrap() error { return e.err }
 
 // retry runs f until it succeeds, a few times.
 func retry(ctx context.Context, f func() error) error {
@@ -355,6 +369,7 @@ func (c *Copier) one(ctx context.Context, item Item) (result Result) {
 		return err
 	})
 	if result.Err != nil {
+		result.Err = &fetchError{result.Err}
 		return result
 	}
 	if item.Video && item.Located && c.Location != nil {

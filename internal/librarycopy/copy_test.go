@@ -517,3 +517,59 @@ func TestLivePhotoVideoIsNeverDropped(t *testing.T) {
 		t.Fatalf("%v %v %q", err, got, target.uploads)
 	}
 }
+
+// Files that failed before and fail again at the source do not end the run, so what
+// comes after them is still copied. Upload failures still do.
+func TestKnownBadFilesDoNotStopTheRun(t *testing.T) {
+	source := library()
+	items := []Item{}
+	for i := range FailureLimit + 3 {
+		items = append(items, Item{ID: "bad" + string(rune('a'+i)), Name: "x.jpg", MediaKeys: []string{"none"}, Size: 1})
+	}
+	items = append(items, Item{ID: "good", Name: "p.jpg", MediaKeys: []string{"p1-again"}, Size: int64(len(jpg)), SHA1: digest(jpg)})
+	target := &fakeTarget{}
+	c := copier(t, source, target)
+	c.Parallel = 1
+	c.FailedBefore = func(id string) bool { return strings.HasPrefix(id, "bad") }
+	if err := c.Run(context.Background(), items); err != nil || len(target.uploads) != 1 {
+		t.Fatalf("%v %q", err, target.uploads)
+	}
+	// Failing for the first time, they still stop the run.
+	c = copier(t, source, &fakeTarget{})
+	c.Parallel = 1
+	c.FailedBefore = func(string) bool { return false }
+	if err := c.Run(context.Background(), items); !errors.Is(err, errStopped) {
+		t.Fatal(err)
+	}
+	// So do uploads that fail, known or not.
+	many := []Item{}
+	for i := range FailureLimit + 3 {
+		name := "u" + string(rune('a'+i))
+		source.files[name] = jpg + name
+		source.links[name] = []backend.GunshotDownloadLink{link("1.5.2.6", name)}
+		many = append(many, Item{ID: name, Name: name + ".jpg", MediaKeys: []string{name}, Size: int64(len(jpg) + 2), SHA1: digest(jpg + name)})
+	}
+	c = copier(t, source, &fakeTarget{fail: func([]string) error { return errors.New("refused") }})
+	c.Parallel = 1
+	c.FailedBefore = func(string) bool { return true }
+	if err := c.Run(context.Background(), many); !errors.Is(err, errStopped) {
+		t.Fatal(err)
+	}
+}
+
+// The report says what each address returns and what it agrees with, and what is gone.
+func TestDiagnose(t *testing.T) {
+	source := library()
+	source.stored = []string{jpg + "!"}
+	items := []Item{{ID: "x", Name: "IMG_1.jpg", MediaKeys: []string{"p1", "gone"}, Size: 99}}
+	var report bytes.Buffer
+	if err := Diagnose(context.Background(), source, items, filepath.Join(t.TempDir(), "w"), &report, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"IMG_1.jpg: 99 bytes listed", "entry 1: ", "first≠second", "1.5.2.6: download failed",
+		"1.5.2.5: 10 bytes jpg; listed fingerprint ; Google: another file", "entry 2: no longer in the library"} {
+		if !strings.Contains(report.String(), want) {
+			t.Fatalf("missing %q in:\n%s", want, report.String())
+		}
+	}
+}
