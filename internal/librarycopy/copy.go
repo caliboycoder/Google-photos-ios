@@ -409,8 +409,11 @@ func (c *Copier) one(ctx context.Context, item Item) (result Result) {
 	var problems []string
 	for _, a := range need {
 		split, err := c.upload(ctx, a, files)
-		if split {
+		switch {
+		case split:
 			result.Note = "Live Photo uploaded as a separate photo and video"
+		case err == nil && len(files) == 2 && !backend.GunshotIsLivePair(files):
+			result.Note = "linked as a Live Photo although its two files are tagged differently"
 		}
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s: %v", a.Name, err))
