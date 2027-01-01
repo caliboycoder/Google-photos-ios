@@ -64,6 +64,9 @@ type GunshotLibraryItem struct {
 	NonCanonical bool
 }
 
+// ErrGunshotNotFound: the library no longer has what was asked for.
+var ErrGunshotNotFound = errors.New("not found (404): moved to the trash or deleted since the photo list was read; read the list again")
+
 // GunshotRateLimitError: Google refused the request for now because there were too many
 // (HTTP 429). It is not a fault of the item.
 type GunshotRateLimitError struct {
@@ -304,6 +307,9 @@ func (l *GunshotLibrary) post(ctx context.Context, endpoint string, body []byte)
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode == http.StatusTooManyRequests {
 			return nil, rateLimit(resp)
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, ErrGunshotNotFound
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			return nil, fmt.Errorf("request failed with status %d", resp.StatusCode)

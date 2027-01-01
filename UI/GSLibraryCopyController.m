@@ -178,6 +178,11 @@ static const NSInteger GSFromSection = 0, GSToSection = 1, GSRunSection = 2;
                                                         @"files are left. Copy again in some "
                                                         @"hours."),
                                                     [s[@"postponed"] unsignedLongValue]]];
+    NSArray *unconfirmed = s[@"unconfirmed"];
+    if ([unconfirmed isKindOfClass:NSArray.class] && unconfirmed.count)
+        [lines addObject:[NSString stringWithFormat:GSL(@"Copied, but only the size could be "
+                                                        @"checked: %@"),
+                                                    [unconfirmed componentsJoinedByString:@", "]]];
     if (failed && [s[@"lastFailure"] length])
         [lines addObject:s[@"lastFailure"]];
     if ([s[@"problem"] length])

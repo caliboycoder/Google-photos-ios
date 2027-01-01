@@ -597,5 +597,6 @@
   "For photos that are not on this iPhone, for example in another account: copies that account's library to the accounts above.": "この iPhone にない写真（別のアカウントの写真など）向け：そのアカウントのライブラリを上記のアカウントにコピーします。",
   "This is the account the library is copied from. Remove it there to let it receive copies.": "このアカウントはライブラリのコピー元です。コピー先にするには、そこで削除してください。",
   "Google is limiting some downloads. They wait and are tried again; other files go on.": "Google が一部のダウンロードを制限しています。対象は待機して後で再試行し、他のファイルは続行します。",
-  "Google is still limiting downloads: %lu files are left. Copy again in some hours.": "Google のダウンロード制限が続いているため、%lu 件が残っています。数時間後にもう一度コピーしてください。"
+  "Google is still limiting downloads: %lu files are left. Copy again in some hours.": "Google のダウンロード制限が続いているため、%lu 件が残っています。数時間後にもう一度コピーしてください。",
+  "Copied, but only the size could be checked: %@": "コピーしましたが、サイズしか確認できませんでした：%@"
 }

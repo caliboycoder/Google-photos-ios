@@ -597,5 +597,6 @@
   "For photos that are not on this iPhone, for example in another account: copies that account's library to the accounts above.": "用于不在此 iPhone 上的照片（例如另一账户中的照片）：将该账户的图库复制到上面的账户。",
   "This is the account the library is copied from. Remove it there to let it receive copies.": "这是图库的来源账户。要让它接收副本，请先在那里将其移除。",
   "Google is limiting some downloads. They wait and are tried again; other files go on.": "Google 正在限制部分下载。这些文件会等待后重试，其他文件继续。",
-  "Google is still limiting downloads: %lu files are left. Copy again in some hours.": "Google 仍在限制下载：还剩 %lu 个文件。请几小时后再复制。"
+  "Google is still limiting downloads: %lu files are left. Copy again in some hours.": "Google 仍在限制下载：还剩 %lu 个文件。请几小时后再复制。",
+  "Copied, but only the size could be checked: %@": "已复制，但只能核对大小：%@"
 }

@@ -573,3 +573,46 @@ func TestDiagnose(t *testing.T) {
 		}
 	}
 }
+
+// A wrong listed fingerprint does not lose the file when the size is exactly the listed
+// one; it is reported as unconfirmed. Any other size is still refused.
+func TestExactSizeIsCopiedAsUnconfirmed(t *testing.T) {
+	source := library()
+	source.files["p1"] = strings.Repeat("J", len(jpg)) // Same size, other bytes.
+	source.files["still"] = strings.Repeat("S", len(jpg+"2"))
+	l, _ := Scan(context.Background(), source, "s", func(int) {})
+	target := &fakeTarget{}
+	c := copier(t, source, target)
+	unconfirmed := map[string]bool{}
+	c.Report = func(r Result) {
+		if r.Err != nil {
+			t.Error(r.Item.Name, r.Err)
+		}
+		unconfirmed[r.Item.Name] = r.Unconfirmed
+	}
+	if err := c.Run(context.Background(), l.Items); err != nil {
+		t.Fatal(err)
+	}
+	if !unconfirmed["IMG_1.jpg"] || !unconfirmed["IMG_2.jpg"] || unconfirmed["IMG_3.MOV"] || len(target.uploads) != 3 {
+		t.Fatalf("%v %q", unconfirmed, target.uploads)
+	}
+	// One byte short: refused, photo and Live Photo alike; an edited rendition of the
+	// listed size is not taken for the original.
+	source = library()
+	source.files["p1"] = strings.Repeat("J", len(jpg)-1)
+	source.files["edited"] = strings.Repeat("E", len(jpg))
+	source.files["still"] = strings.Repeat("S", len(jpg+"2"))
+	source.files["motion"] = mov[:len(mov)-1]
+	l, _ = Scan(context.Background(), source, "s", func(int) {})
+	target = &fakeTarget{}
+	c = copier(t, source, target)
+	failed := 0
+	c.Report = func(r Result) {
+		if r.Err != nil {
+			failed++
+		}
+	}
+	if err := c.Run(context.Background(), l.Items[:2]); err != nil || failed != 2 || len(target.uploads) != 0 {
+		t.Fatalf("%v %d %q", err, failed, target.uploads)
+	}
+}

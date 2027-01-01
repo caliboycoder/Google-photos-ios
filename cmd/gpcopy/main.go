@@ -365,7 +365,7 @@ func (t *tool) copy() error {
 	}
 	fmt.Println("Copying. Ctrl-C stops; what is finished is not copied again.")
 	started := time.Now()
-	var finished, failed, copied, had int
+	var finished, failed, copied, had, unconfirmed int
 	var bytes int64
 	copier.Report = func(r librarycopy.Result) {
 		finished++
@@ -383,6 +383,11 @@ func (t *tool) copy() error {
 		}
 		if r.Note != "" {
 			what = append(what, r.Note)
+		}
+		if r.Unconfirmed && len(r.Copied) > 0 {
+			unconfirmed++
+			what = append(what, "size matches, Google's fingerprint does not")
+			t.note("unconfirmed.txt", r.Item, "copied with the listed size; content not confirmed")
 		}
 		if r.Err != nil {
 			failed++
@@ -407,6 +412,9 @@ func (t *tool) copy() error {
 	err = copier.Run(ctx, pending)
 	fmt.Printf("\n%d copied, %d already there, %d failed, %d not tried. %s downloaded in %s.\n",
 		copied, had, failed, count-finished, gigabytes(bytes), time.Since(started).Round(time.Second))
+	if unconfirmed > 0 {
+		fmt.Printf("%d copied files could only be checked by size. They are listed in %s; please look at them.\n", unconfirmed, t.path("unconfirmed.txt"))
+	}
 	if failed > 0 {
 		fmt.Println("Failures are listed in", t.path("failures.txt"), "and are tried again next time.")
 	}
@@ -423,13 +431,18 @@ func (t *tool) copy() error {
 }
 
 func (t *tool) logFailure(r librarycopy.Result) {
-	f, err := os.OpenFile(t.path("failures.txt"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
+	t.note("failures.txt", r.Item, r.Err.Error())
+}
+
+// note appends a line about an item to a log file.
+func (t *tool) note(file string, item librarycopy.Item, text string) {
+	f, err := os.OpenFile(t.path(file), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
 	if err != nil {
 		return
 	}
 	defer f.Close()
-	fmt.Fprintf(f, "%s\t%s\ttaken %s\t%s\n", time.Now().Format("2006-01-02 15:04"), r.Item.Name,
-		time.UnixMilli(r.Item.Taken).Format("2006-01-02"), strings.ReplaceAll(r.Err.Error(), "\n", " "))
+	fmt.Fprintf(f, "%s\t%s\ttaken %s\t%s\n", time.Now().Format("2006-01-02 15:04"), item.Name,
+		time.UnixMilli(item.Taken).Format("2006-01-02"), strings.ReplaceAll(text, "\n", " "))
 }
 
 func (t *tool) status() error {

@@ -54,8 +54,11 @@ const (
 	// limiting the accounts, or a sign-in stopped working.
 	FailureLimit = 10
 	mainLinks    = 4
-	liveVideo    = "1.5.5.2.5" // Where the download reply holds a Live Photo's video.
-	spareSpace   = 2 << 30
+	// Where the download reply holds the original of a photo and of a video.
+	photoOriginal = "1.5.2.6"
+	videoOriginal = "1.5.3.5"
+	liveVideo     = "1.5.5.2.5" // Where the download reply holds a Live Photo's video.
+	spareSpace    = 2 << 30
 )
 
 // Result is what happened to one item.
@@ -65,6 +68,9 @@ type Result struct {
 	Copied, Had []string
 	Bytes       int64 // Downloaded.
 	Note        string
+	// Unconfirmed: copied with exactly the listed size, but neither the listed
+	// fingerprint nor Google's lookup confirms the content.
+	Unconfirmed bool
 	Err         error
 }
 
@@ -365,7 +371,7 @@ func (c *Copier) one(ctx context.Context, item Item) (result Result) {
 	defer os.RemoveAll(dir)
 	var files []string
 	result.Err = retry(ctx, func() error {
-		files, result.Bytes, err = c.fetch(ctx, item, dir)
+		files, result.Bytes, result.Unconfirmed, err = c.fetch(ctx, item, dir)
 		return err
 	})
 	if result.Err != nil {
@@ -548,7 +554,11 @@ func (c *Copier) original(item Item, sum []byte, size int64) bool {
 }
 
 // fetch downloads the item's original: one file, or a Live Photo's still and video.
-func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, int64, error) {
+//
+// For some items Google's listed fingerprint is of nothing it serves. The file at the
+// original's address is then accepted only if it has exactly the listed size (a Live
+// Photo: still and video together), and reported as unconfirmed.
+func (c *Copier) fetch(ctx context.Context, item Item, dir string) (files []string, bytesRead int64, unconfirmed bool, err error) {
 	problem := errors.New("Google gave no download address")
 	limit := int64(20) << 30
 	// The listed size can be that of a smaller stored version than the download; the
@@ -560,14 +570,15 @@ func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, in
 		links, err := c.Source.DownloadLinks(ctx, key)
 		var limited *backend.GunshotRateLimitError
 		if errors.As(err, &limited) {
-			return nil, 0, err // Asking again only adds to it.
+			return nil, 0, false, err // Asking again only adds to it.
 		}
 		if err != nil {
 			problem = err
 			continue
 		}
-		part := filepath.Join(dir, "download")
-		var size int64
+		part, candidate := filepath.Join(dir, "download"), filepath.Join(dir, "candidate")
+		_ = os.Remove(candidate)
+		var size, candidateSize int64
 		found, tried := false, 0
 		for _, link := range links {
 			if strings.HasPrefix(link.Field, "1.5.5.") || tried == mainLinks {
@@ -576,7 +587,7 @@ func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, in
 			tried++
 			n, sum, err := c.save(ctx, link.URL, part, limit)
 			if errors.As(err, &limited) {
-				return nil, 0, err
+				return nil, 0, false, err
 			}
 			if err != nil {
 				problem = err
@@ -587,9 +598,25 @@ func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, in
 				break
 			}
 			problem = fmt.Errorf("the download is not the original file (got %d bytes, listed %d)", n, item.Size)
+			// Kept in case nothing can be confirmed: the original's own address, with a
+			// size that can be the listed item or, for a Live Photo, part of it.
+			if (link.Field == photoOriginal || (item.Video && link.Field == videoOriginal)) &&
+				(n == item.Size || (item.Motion && n < item.Size)) {
+				if err := os.Rename(part, candidate); err != nil {
+					return nil, 0, false, err
+				}
+				candidateSize = n
+			}
 		}
+		exact := false // Only the size vouches for it: every part must then add up.
 		if !found {
-			continue
+			if candidateSize == 0 {
+				continue
+			}
+			if err := os.Rename(candidate, part); err != nil {
+				return nil, 0, false, err
+			}
+			size, exact = candidateSize, true
 		}
 		name := fileName(item.Name, item.ID)
 		if filepath.Ext(name) == "" {
@@ -597,12 +624,12 @@ func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, in
 		}
 		path := filepath.Join(dir, name)
 		if err := os.Rename(part, path); err != nil {
-			return nil, 0, err
+			return nil, 0, false, err
 		}
 		// A still smaller than the listed item has its video in a second file; one of
 		// exactly that size holds it inside. A Live Photo is never copied without it.
 		if item.Video || size == item.Size || (!item.Motion && size > item.Size) {
-			return []string{path}, size, nil
+			return []string{path}, size, exact, nil
 		}
 		index := slices.IndexFunc(links, func(l backend.GunshotDownloadLink) bool { return l.Field == liveVideo })
 		if index < 0 {
@@ -610,12 +637,12 @@ func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, in
 				problem = errors.New("Google gave no address for the Live Photo's video")
 				continue
 			}
-			return []string{path}, size, nil
+			return []string{path}, size, exact, nil
 		}
 		video := filepath.Join(dir, "video")
 		n, _, err := c.save(ctx, links[index].URL, video, limit)
 		if errors.As(err, &limited) {
-			return nil, 0, err
+			return nil, 0, false, err
 		}
 		if err != nil {
 			problem = err
@@ -633,9 +660,9 @@ func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, in
 			continue
 		}
 		if err := os.Rename(video, pair); err != nil {
-			return nil, 0, err
+			return nil, 0, false, err
 		}
-		return []string{path, pair}, size + n, nil
+		return []string{path, pair}, size + n, exact, nil
 	}
-	return nil, 0, problem
+	return nil, 0, false, problem
 }

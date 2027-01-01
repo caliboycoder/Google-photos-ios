@@ -50,6 +50,8 @@ type libraryRun struct {
 	// Google limits downloads at the moment; postponed items were left because of it.
 	limited   bool
 	postponed int
+	// Names of files copied that only their size vouches for (the first ones).
+	unconfirmed []string
 	// The photo list of the source account and each account's record of what it has, read
 	// from their files once.
 	list    *librarycopy.Library
@@ -210,7 +212,7 @@ func (e *Engine) startLibrary(mode string, targets []string, total int, f func(c
 	l.mode, l.cancel, l.targets, l.total = mode, cancel, targets, total
 	l.listed, l.finished, l.copied, l.had, l.failed, l.bytes = 0, 0, 0, 0, 0, 0
 	l.waiting, l.problem, l.lastFailure = false, "", ""
-	l.limited, l.postponed = false, 0
+	l.limited, l.postponed, l.unconfirmed = false, 0, nil
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
@@ -398,6 +400,9 @@ func (e *Engine) libraryCopy(r Request) error {
 		l := &e.lib
 		l.finished++
 		l.bytes += result.Bytes
+		if result.Unconfirmed && len(result.Copied) > 0 && len(l.unconfirmed) < 20 {
+			l.unconfirmed = append(l.unconfirmed, short(result.Item.Name, 80))
+		}
 		switch {
 		case result.Err != nil:
 			l.failed++
@@ -458,5 +463,6 @@ func (e *Engine) libraryStatus() map[string]any {
 	status["total"], status["finished"], status["copied"], status["had"], status["failed"] = l.total, l.finished, l.copied, l.had, l.failed
 	status["bytes"], status["problem"], status["lastFailure"] = l.bytes, l.problem, l.lastFailure
 	status["limited"], status["postponed"] = l.limited, l.postponed
+	status["unconfirmed"] = slices.Clone(l.unconfirmed)
 	return status
 }
