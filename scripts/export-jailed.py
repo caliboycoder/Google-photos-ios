@@ -9,11 +9,11 @@ import debfile
 source = max(Path("Jailed/packages").glob("*.deb"), key=lambda p: p.stat().st_mtime)
 out = Path("packages/jailed")
 out.mkdir(parents=True, exist_ok=True)
-shutil.copyfile(source, out / "gotohp-tweak-jailed.deb")
+shutil.copyfile(source, out / "GooglePhotosBackup.deb")
 shutil.copyfile(".build/ThirdPartyNotices.txt", out / "ThirdPartyNotices.txt")
 with tempfile.TemporaryDirectory() as d:
     debfile.extract(source, d)
     shutil.copyfile(
-        Path(d) / "Library/MobileSubstrate/DynamicLibraries/GunshotJailed.dylib",
-        out / "GunshotJailed.dylib",
+        Path(d) / "Library/MobileSubstrate/DynamicLibraries/GooglePhotosBackup.dylib",
+        out / "GooglePhotosBackup.dylib",
     )

@@ -37,7 +37,7 @@ Gunshot は、iOS の Google フォトアプリ（Objective-C / Swift）と、Go
 | ディレクトリ | 主な役割 |
 | :--- | :--- |
 | `Tweak.xm` | 脱獄版のエントリーポイント。Logos によるフック定義とライフサイクル管理。 |
-| `Jailed/` | 非脱獄（サイドロード）版のエントリーポイント（`Hooks.m`）およびアプリ内組み込みサービスブリッジ（`EmbeddedService.m`）。インジェクター互換性のため公式 Cydia Substrate 0.9.7113 の arm64 ランタイム（`CydiaSubstrate.framework`）を deb に同梱。単体 `GunshotJailed.dylib` は Substrate にリンクせず LiveContainer で動作。 |
+| `Jailed/` | 非脱獄（サイドロード）版のエントリーポイント（`Hooks.m`）およびアプリ内組み込みサービスブリッジ（`EmbeddedService.m`）。インジェクター互換性のため公式 Cydia Substrate 0.9.7113 の arm64 ランタイム（`CydiaSubstrate.framework`）を deb に同梱。単体 `GooglePhotosBackup.dylib` は Substrate にリンクせず LiveContainer で動作。 |
 | `UI/` | 設定パネル（`GSPanel`）、アルバムピッカー（`GSAlbumPicker`）、アカウントメニュー統合（`GSAccountMenu`）、外観オプション。 |
 | `Native/` | Google フォト内部機能との連携。アカウント検出・SSO トークン取得（`GSNativeAccount`）、標準バックアップ転送（`GSNativeRouting`）、完了監視・UI 同期（`GSPhotosIntegration`）。 |
 | `Media/` | 写真・動画の取り出し。PhotoKit からの現行フルサイズ抽出・Live Photo ペアリング（`GSExporter`）、アルバム一括処理（`GSBatchImport`）。 |

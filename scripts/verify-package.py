@@ -8,7 +8,7 @@ import debfile
 scheme = sys.argv[1]
 assert scheme in ("rootless", "rootful", "jailed"), "unknown scheme"
 if scheme == "jailed":
-    debs = [Path("packages/jailed/gotohp-tweak-jailed.deb")]
+    debs = [Path("packages/jailed/GooglePhotosBackup.deb")]
 else:
     arch = "iphoneos-arm64" if scheme == "rootless" else "iphoneos-arm"
     debs = list(Path("packages").glob("*_" + arch + ".deb"))
@@ -44,19 +44,19 @@ with tempfile.TemporaryDirectory() as d:
     debfile.extract(deb, d)
     if scheme == "jailed":
         r = Path(d)
-        binary = r / "Library/MobileSubstrate/DynamicLibraries/GunshotJailed.dylib"
+        binary = r / "Library/MobileSubstrate/DynamicLibraries/GooglePhotosBackup.dylib"
         assert binary.is_file()
         verify_backup_integration(binary)
         assert (
             binary.read_bytes()
-            == Path("packages/jailed/GunshotJailed.dylib").read_bytes()
+            == Path("packages/jailed/GooglePhotosBackup.dylib").read_bytes()
         )
         assert sorted(str(p.relative_to(r)) for p in r.rglob("*") if p.is_file()) == [
             "Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate",
             "Library/Frameworks/CydiaSubstrate.framework/Info.plist",
             "Library/Frameworks/CydiaSubstrate.framework/_CodeSignature/CodeResources",
-            "Library/MobileSubstrate/DynamicLibraries/GunshotJailed.dylib",
-            "Library/MobileSubstrate/DynamicLibraries/GunshotJailed.plist",
+            "Library/MobileSubstrate/DynamicLibraries/GooglePhotosBackup.dylib",
+            "Library/MobileSubstrate/DynamicLibraries/GooglePhotosBackup.plist",
             "usr/share/doc/dev.tqmane.gunshot.jailed/ThirdPartyNotices.txt",
         ]
         substrate = r / "Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate"
@@ -85,7 +85,7 @@ with tempfile.TemporaryDirectory() as d:
             for n in ("postinst", "prerm", "preinst", "postrm")
         )
         linked = subprocess.check_output(["otool", "-L", str(binary)], text=True)
-        assert "@rpath/GunshotJailed.dylib" in linked, linked
+        assert "@rpath/GooglePhotosBackup.dylib" in linked, linked
         dependencies = "\n".join(linked.splitlines()[2:])
         for name in (
             "rocketbootstrap",

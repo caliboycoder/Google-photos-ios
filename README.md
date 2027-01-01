@@ -1,13 +1,13 @@
-# Pixel for iOS (Gunshot)
+# Google Photos Backup for iOS
 
 [English](README.md) · [日本語](README.ja.md)
 
-**Gunshot (Pixel for iOS)** is a tweak and injection library for the official iOS Google Photos app that spoofs your device as a Google Pixel, enabling original-quality unlimited cloud backups and custom upload workflows. It integrates an optimized iOS port of the Go core from [xob0t/gotohp](https://github.com/xob0t/gotohp).
+**Google Photos Backup** is a tweak and injection library for the official iOS Google Photos app that spoofs your device as a Google Pixel, enabling original-quality unlimited cloud backups and custom upload workflows. It integrates an optimized iOS port of the Go core from [xob0t/gotohp](https://github.com/xob0t/gotohp).
 
 It runs inside the Google Photos app without a jailbreak (Sideloading, TrollStore and LiveContainer).
 
 > [!NOTE]
-> **This fork** ([caliboycoder/Google-photos-ios](https://github.com/caliboycoder/Google-photos-ios)) is built and tested for **LiveContainer**. Its [releases](https://github.com/caliboycoder/Google-photos-ios/releases) contain `GunshotJailed.dylib` only, and the dylib updates itself from Pixel settings > Updates > **Check for updates**.
+> **This fork** ([caliboycoder/Google-photos-ios](https://github.com/caliboycoder/Google-photos-ios)) is built and tested for **LiveContainer**. Its [releases](https://github.com/caliboycoder/Google-photos-ios/releases) contain `GooglePhotosBackup.dylib`, which updates itself from Pixel settings > Updates > **Check for updates**.
 
 ---
 
@@ -39,13 +39,13 @@ It runs inside the Google Photos app without a jailbreak (Sideloading, TrollStor
 
 ## 🆕 What's New in This Fork
 
-Changes on top of [tqmane/gunshot](https://github.com/tqmane/gunshot). Download: [latest release](https://github.com/caliboycoder/Google-photos-ios/releases/latest) (`GunshotJailed.dylib`).
+This project is based on [tqmane/gunshot](https://github.com/tqmane/gunshot) and adds the following. Download: [latest release](https://github.com/caliboycoder/Google-photos-ios/releases/latest) (`GooglePhotosBackup.dylib`).
 
 ### New features
 
 | Feature | Where | Notes |
 | :--- | :--- | :--- |
-| Check for updates | Pixel settings > Updates | Reads the [latest release](https://github.com/caliboycoder/Google-photos-ios/releases/latest) of this fork, verifies size and SHA-256, and replaces `GunshotJailed.dylib` in LiveContainer's Tweaks folder. Close and reopen Google Photos to apply. Shows "Up to date" when there is nothing new. Copies injected into an IPA open the release page instead. Test builds also check the latest release, so they move on to it after a merge. |
+| Check for updates | Pixel settings > Updates | Reads the [latest release](https://github.com/caliboycoder/Google-photos-ios/releases/latest) of this fork, verifies size and SHA-256, and replaces the installed dylib in LiveContainer's Tweaks folder. Close and reopen Google Photos to apply. Shows "Up to date" when there is nothing new. Copies injected into an IPA open the release page instead. Test builds also check the latest release, so they move on to it after a merge. |
 | Upload from Files | Uploads > Choose from Files | Photos and videos from the Files app, including whole folders (searched recursively). |
 | Not backed up | Settings > Library | Lists items with no Pixel upload. **Check with Google** looks up each item's exact file fingerprint in your library without uploading anything. |
 | Not uploaded by Pixel | Settings > Library | Items Check with Google found in Google Photos that Pixel did not upload, for example ones from Google Photos' own backup that may use account storage. **Check N new items with Google** finds new ones directly; Not backed up marks unchecked items "not checked with Google yet". Select items to upload them with Pixel, check them again with Google (items deleted on photos.google.com move to Not backed up) or share a list of their dates and file names. Google keeps one item per identical file, so delete the old copy and empty the Trash before uploading again. |
@@ -57,7 +57,7 @@ Changes on top of [tqmane/gunshot](https://github.com/tqmane/gunshot). Download:
 | Photo details | Share sheet | Camera, lens, exposure, colour, location, codec and bit-rate details of a photo, video or file. |
 | Keep uploading in the background | Settings > Upload settings (jailed) | Off by default. Keeps uploading for as long as iOS or LiveContainer's multitasking window keeps the app running. |
 | Hide storage offers | Settings > Appearance | Off by default. Hides the Google One low-storage and upgrade banners of Photos 8.3.0; quota itself is unchanged. Applies at the next launch. |
-| Pixel settings | Profile menu | The app's own text says "Pixel" instead of "GoToHP" (for example "Upload with Pixel"); the settings entry is named "Pixel settings". Sections: Connection status, Account, Appearance, Google Photos integration, Library, Upload settings, Queue management, Upload history, Updates, Diagnostics, Developer. |
+| Pixel settings | Profile menu | The app's own text says "Pixel" (for example "Upload with Pixel"); the settings entry is named "Pixel settings". Sections: Connection status, Account, Appearance, Google Photos integration, Library, Upload settings, Queue management, Upload history, Updates, Diagnostics, Developer. |
 | Google Photos album destination | Uploads > Album | New uploads can be added to an existing Google Photos album or to a new one (created once, after the uploads finish). Album work runs after uploads and never changes upload results; Album status retries failed or uncertain album work. Ported from [nttzb0930/gunshot_for_ntt](https://github.com/nttzb0930/gunshot_for_ntt); see [docs/album-management.md](docs/album-management.md). |
 | Integrity report | Settings > Library > Integrity report | Finds uploads Google Photos no longer has (Pixel uploaded them, but a later Check with Google did not find them, for example because they were deleted on photos.google.com) and offers to check again or upload them again. Also lists uploads whose queue copy is missing or damaged (they can never finish) and leftover queue files taking space, with buttons to remove them. Whether an item uses storage is not shown: Google does not report it. |
 | Live Photos and capture dates from Files | Uploads > Choose from Files | A still and its video with the same name in one folder (`IMG_1.HEIC` + `IMG_1.MOV`) upload as one Live Photo when their Apple Live Photo identifiers match (the same check the upload uses); other files still upload separately. An XMP sidecar (`IMG_1.HEIC.xmp` or `IMG_1.xmp`, in a chosen folder) gives a file its capture date. Google Photos still prefers a date stored inside the file itself. |
@@ -73,33 +73,6 @@ Changes on top of [tqmane/gunshot](https://github.com/tqmane/gunshot). Download:
 | Keep the screen awake during uploads, Auto-dim screen | Settings > Google Photos integration | While Google Photos is in the foreground and uploads or an import run, the screen does not auto-lock; it is handed back when the work ends, the network drops, the sign-in is lost or the app leaves the foreground (a value Google Photos set itself, for example during video playback, is left alone). **Auto-dim screen** (off by default) lowers the brightness and covers the screen with black after 30 seconds without touches; a tap wakes it to the brightness you had. Library checks share the same keep-awake, so neither turns the screen lock back on under the other. Ported from [tqmane/gunshot#80](https://github.com/tqmane/gunshot/pull/80) by seiry. |
 | Developer link | Settings > Developer | GitHub [@caliboycoder](https://github.com/caliboycoder). |
 | Unlimited storage card | Settings > Appearance > Show unlimited storage | Photos 8.3.0 hid the profile-menu storage card for accounts without quota data, and OneGoogle's Google One card source dropped Photos' own storage card. With the setting on, the card is shown and labelled "Unlimited storage" (display only; Google One offer cards in the menu are hidden while it is on). |
-
-### Bug fixes
-
-| Fix | Upstream issue |
-| :--- | :--- |
-| A new import of an item whose earlier upload failed retries the failed job (keeping its copied files and any part already saved) instead of being rejected as a duplicate. A job whose last commit has an unknown outcome is not resent automatically, to avoid a duplicate in Google Photos; use Retry in Pixel. | [#73](https://github.com/tqmane/gunshot/issues/73) |
-| Retrying a RAW+JPEG upload skips the part that was already saved; if the app closed after both parts were saved, the job is completed instead of reported as an unknown outcome. | [#74](https://github.com/tqmane/gunshot/issues/74) |
-| A failed config load closes the upload engine instead of leaking it. | [#75](https://github.com/tqmane/gunshot/issues/75) |
-| Initializer hooks keep correct ownership, paging stops on a bad cursor, exports time out after 15 minutes, and the embedded service retries its start-up. | [#77](https://github.com/tqmane/gunshot/issues/77) |
-| Leaving the app or a network drop no longer restarts a running upload from zero at once: it continues for 20 seconds and then pauses without using a retry. Wi-Fi only still applies immediately. | — |
-| Photos uploaded with Pixel showed as "No Pixel upload" again once their jobs left the upload history (for example after Clear completed history), or when a re-import matched an earlier upload without a photo link. Uploads are now remembered separately from the history. | — |
-| Long text at the top and bottom of Not backed up, Free up space, Duplicate photos and Problems was cut off; it now wraps. | — |
-| A batch that the queue refused stopped with only "check the connection, free space and queue". Pixel now checks free space before copying each file, says plainly when the iPhone is full, and shows a short code for other refusals; macOS "._" helper files from external drives are skipped. | — |
-| One empty (0 KB) video stopped a whole Files batch with "Code: 3/invalid request". Empty files are now skipped and counted ("Skipped 1 empty (0 KB) files"), and any single item the queue refuses fails on its own while the rest of the batch keeps going. | — |
-| Large libraries: with thousands of jobs in the history, uploads slowed down until Clear completed history, because the status row and Problems re-read the whole history every 2-3 seconds. They now read a summary and the newest 100 jobs; up to 8 uploads can run at once (was 4). | — |
-| Large libraries: "Upload all" copied every original into the queue far faster than uploads finished, which could fill the iPhone's storage; it now prepares more only while fewer than 40 items (1 GB) are waiting. Check with Google redraws at most twice a second and no longer restarts every thumbnail on each item. | — |
-| Automatic backups failed with "items can't be backed up": the routing account and Google's sign-in email were compared as exact text, so a difference in capital letters refused every backup. They are now compared ignoring case, and diagnostics record which account check failed. | — |
-| Every automatic backup failed (Google Photos: "failed to back up", nothing in Problems) while manual uploads worked. The backup switch saved its own copy of the destination account; after Google Photos moved to another account the copy went stale. The switch now stores only on or off: photos go to the queue's account, which must be the account Google Photos is signed into. A backup that starts right after an account change waits up to a minute for the new account. | — |
-| ProRAW photos and some edited or imported photos stayed in Google Photos' "items to back up" after Pixel uploaded them: Google Photos recognises a photo by PhotoKit's current rendered image, not the stored file. Pixel now uploads the rendered image with the DNG (ProRAW), or the rendering instead of the stored file when they differ; items uploaded earlier are re-exported once and only the missing bytes are sent. Check with Google also checks the rendered image. Ported from [tanvirbinzahid/gunshot_ios_](https://github.com/tanvirbinzahid/gunshot_ios_). | — |
-| Automatic backup rescans of an item Google Photos does not recognise exported and re-uploaded it each time. Each finished upload is now remembered per photo version, so rescans reuse it (an edit makes a new version). Diagnostics count which bytes Google Photos fingerprints (counts only). Ported from tanvirbinzahid/gunshot_ios_. | — |
-| Locked Folder items failed with a generic error, and one in a manual selection failed the whole selection. They now stay private with the reason "Locked Folder items stay private and are not uploaded by Pixel", and the rest of the selection is uploaded. Ported from tanvirbinzahid/gunshot_ios_. | — |
-| Large iCloud libraries (iPhone Storage optimized): a stalled iCloud download held each item for up to 15 minutes, and a failed one just counted as "could not be read". Pixel now shows "Downloading from iCloud… 42%", gives up on a download whose progress stops for 3 minutes, tries every failed iCloud item once more at the end of the batch, and names the iCloud failures that remain. | — |
-| Check for updates shows "Up to date" and errors as pop-ups (they were shown in the status line, which the next refresh replaced). | — |
-| Test builds pinned to a test release did not see the main release after a merge; they now take the newer of the two. | — |
-| The first test build crashed while LiveContainer loaded the tweak (an Objective-C `+load` method). Fixed, and CI now rejects any `+load` in the dylib. | — |
-
----
 
 ### Copy a library to other accounts from a Mac
 
@@ -124,37 +97,33 @@ Each file is downloaded once, checked against Google's fingerprint of the origin
 
 ---
 
-## 📦 Packages & Environments
+## 📦 Package
 
-| Environment | Package | Execution Behavior |
+| File | Where to get it | Use |
 | :--- | :--- | :--- |
-| **Sideload / TrollStore / LiveContainer** | `gotohp-tweak-jailed.deb`<br>`GunshotJailed.dylib` | Runs embedded inside the Google Photos app. Active when the app is in the foreground. |
-> [!TIP]
-> This fork publishes `GunshotJailed.dylib` in its [Releases](https://github.com/caliboycoder/Google-photos-ios/releases) ([GitHub Actions](https://github.com/caliboycoder/Google-photos-ios/actions) builds). The `gotohp-tweak-jailed.deb` package used in the Sideloadly and TrollStore steps is published by [upstream](https://github.com/tqmane/gunshot/releases).
+| `GooglePhotosBackup.dylib` | [Latest release](https://github.com/caliboycoder/Google-photos-ios/releases/latest) | A standalone library that runs inside the Google Photos app (no Cydia Substrate needed). Uploads run while the app is open. |
 
 ---
 
 ## 🚀 Installation
 
 ### Sideloading / TrollStore / LiveContainer (Non-Jailbroken)
-See the full [Jailed Installation Guide](docs/jailed.md) for detailed walkthroughs.
 
-- **Using Sideloadly**:
-  1. Open your decrypted Google Photos IPA in Sideloadly.
-  2. Under **Advanced Options → Inject dylibs/frameworks**, add `gotohp-tweak-jailed.deb`.
-     *Note: The deb bundles `CydiaSubstrate.framework`; keep Sideloadly's separate **Cydia Substrate** option unchecked to avoid duplicate injection. Leave **Substitute** and **Sideload Spoofer** disabled for normal use.*
-  3. Start the installation to your device.
-- **Using TrollStore or Manual Injection**:
-  - Inject `gotohp-tweak-jailed.deb` into your decrypted IPA (using tools like Azule or Sideloadly Export) and install via TrollStore.
-- **Using LiveContainer** (what this fork is tested with):
-  1. Download `GunshotJailed.dylib` from the [latest release](https://github.com/caliboycoder/Google-photos-ios/releases/latest).
-  2. Put it in the LiveContainer Tweaks folder used by Google Photos (keep the name `GunshotJailed.dylib`), with no other Gunshot dylib enabled.
+- **Using LiveContainer** (what this project is tested with):
+  1. Download `GooglePhotosBackup.dylib` from the [latest release](https://github.com/caliboycoder/Google-photos-ios/releases/latest).
+  2. Put it in the LiveContainer Tweaks folder used by Google Photos, with no other copy of this tweak enabled there (including an older `GunshotJailed.dylib`).
   3. Open Google Photos from LiveContainer. Later versions install from **Pixel settings > Updates > Check for updates**; close and reopen the app to apply.
   - Photo access is granted to LiveContainer itself (iOS Settings > LiveContainer > Photos).
+- **Using Sideloadly or TrollStore** (not tested here):
+  - Inject `GooglePhotosBackup.dylib` into your decrypted Google Photos IPA (in Sideloadly, **Advanced Options → Inject dylibs/frameworks**), then install. Check for updates cannot replace a copy injected into an IPA; it opens the release page instead.
+
+If you installed an earlier release as `GunshotJailed.dylib`, Check for updates keeps working and keeps that file name. To use the new name, delete the old file and import `GooglePhotosBackup.dylib`; your accounts, settings and queue stay.
+
+See the [Jailed Installation Guide](docs/jailed.md) for details.
 
 > [!IMPORTANT]
-> **Inject and enable Gunshot BEFORE signing into your Google account.**
-> GunshotJailed includes automatic SSO identifier and Keychain corrections to prevent sideload sign-in issues.
+> **Inject and enable the tweak BEFORE signing into your Google account.**
+> It includes automatic SSO identifier and Keychain corrections to prevent sideload sign-in issues.
 > If you encounter sign-in issues on specific older configurations, see the [legacy login workaround in the Jailed guide](docs/jailed.md#issue-68-legacy-login-workaround).
 
 ---
@@ -217,6 +186,6 @@ This is an unofficial open-source project and is not affiliated with, authorized
 
 ## 📄 License
 
-- **Gunshot**: [GNU General Public License v3.0 or later](LICENSE) (C) 2026 tqmane; changes in this fork (C) 2026 caliboycoder, under the same license
+- **This project** (based on [tqmane/gunshot](https://github.com/tqmane/gunshot)): [GNU General Public License v3.0 or later](LICENSE) (C) 2026 tqmane; changes in this fork (C) 2026 caliboycoder, under the same license
 - **Bundled gotohp Core**: [MIT License](GotohpCore/upstream/LICENSE) (C) 2024 xob0t
 - Other third-party dependencies retain their respective licenses (see `ThirdPartyNotices.txt` in release archives).

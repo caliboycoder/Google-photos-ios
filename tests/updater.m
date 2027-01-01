@@ -13,7 +13,7 @@ static NSData *Meta(NSDictionary *changes) {
         @"commitTime" : @(GS_COMMIT_TIME + 50),
         @"assets" : @{
             @"dylib" : @{
-                @"fileName" : @"GunshotJailed.dylib",
+                @"fileName" : @"GooglePhotosBackup.dylib",
                 @"sizeBytes" : @1234,
                 @"sha256" : @"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
             }
@@ -91,8 +91,8 @@ int main(int argc, char **argv) {
         })));
         NSArray *bad = @[
             @{@"dylib.sha256" : @"abc"}, @{@"dylib.sha256" : NSNull.null},
-            @{@"dylib.fileName" : @"../GunshotJailed.dylib"},
-            @{@"dylib.fileName" : @"GunshotJailed.zip"}, @{@"dylib.fileName" : @".dylib"},
+            @{@"dylib.fileName" : @"../GooglePhotosBackup.dylib"},
+            @{@"dylib.fileName" : @"GooglePhotosBackup.zip"}, @{@"dylib.fileName" : @".dylib"},
             @{@"dylib.sizeBytes" : @0},
             @{@"dylib.sizeBytes" : @(400LL * 1024 * 1024)}, @{@"dylib.sizeBytes" : @"1234"},
             @{@"releaseTag" : @"a/b"}, @{@"releaseTag" : NSNull.null},

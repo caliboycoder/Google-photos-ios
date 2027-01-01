@@ -420,7 +420,7 @@ void GSUpdaterInstall(NSDictionary *release, void (^progress)(double),
         // Stage next to the target, then rename over it in one step. The name ends in
         // .disabled so LiveContainer never loads a leftover staging file as a tweak.
         NSString *staging = [target.stringByDeletingLastPathComponent
-            stringByAppendingPathComponent:@".GunshotJailed-update.disabled"];
+            stringByAppendingPathComponent:@".GooglePhotosBackup-update.disabled"];
         [files removeItemAtPath:staging error:nil];
         NSError *copyError = nil;
         if (![files copyItemAtPath:file.path toPath:staging error:&copyError]) {

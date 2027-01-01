@@ -68,7 +68,7 @@ bash scripts/package.sh rootless
 bash scripts/package.sh rootful
 ```
 
-- **非脱獄向け成果物**: `packages/jailed/` に `gotohp-tweak-jailed.deb` と `GunshotJailed.dylib` が生成されます。`gotohp-tweak-jailed.deb` には公式 Cydia Substrate 0.9.7113 の arm64 ランタイム（`CydiaSubstrate.framework`）が自動で取得・同梱されます。
+- **非脱獄向け成果物**: `packages/jailed/` に `GooglePhotosBackup.dylib`（公開する成果物）と `GooglePhotosBackup.deb` が生成されます。`.deb` には公式 Cydia Substrate 0.9.7113 の arm64 ランタイム（`CydiaSubstrate.framework`）が自動で取得・同梱されます。
 - **脱獄向け成果物**: `packages/` に `gotohp-tweak-rootless.deb` 等が生成されます。
 
 ---

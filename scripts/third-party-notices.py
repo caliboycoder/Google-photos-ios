@@ -61,7 +61,7 @@ parts.append(
     "mobilesubstrate_0.9.7113_iphoneos-arm.deb\n"
     "SHA-256: e7ff98de6bc273dd17ad6ca4dc71cea23d8632d8f59478b2d5e8bf1ac13aa673\n"
     "Only the arm64 runtime and Info.plist are bundled; its install name is changed to @rpath.\n"
-    "The standalone GunshotJailed.dylib has no Substrate dependency."
+    "The standalone GooglePhotosBackup.dylib has no Substrate dependency."
 )
 out = pathlib.Path(".build/ThirdPartyNotices.txt")
 out.parent.mkdir(exist_ok=True)

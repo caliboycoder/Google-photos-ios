@@ -2,7 +2,7 @@
 #import <Foundation/Foundation.h>
 // "Check for updates": reads release-meta.json of the newest GitHub release of this
 // fork and, when the release was built from a later commit, downloads the new
-// GunshotJailed.dylib, checks its size and SHA-256 and replaces the loaded file.
+// GooglePhotosBackup.dylib, checks its size and SHA-256 and replaces the loaded file.
 // LiveContainer re-signs a changed tweak at the next launch, so the update applies
 // after Google Photos is closed and opened again. When the dylib cannot be replaced
 // (injected into an IPA, read-only), the release page is offered instead.

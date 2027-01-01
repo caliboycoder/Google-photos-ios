@@ -1,8 +1,8 @@
-# Pixel for iOS (Gunshot)
+# Google Photos Backup for iOS
 
 [English](README.md) · [日本語](README.ja.md)
 
-**Gunshot (Pixel for iOS)** は、iOS 版 Google フォトアプリから Google Pixel に偽装して写真や動画をアップロードできる拡張機能（Tweak / 注入用ライブラリ）です。[xob0t/gotohp](https://github.com/xob0t/gotohp) の Go コアを iOS 向けに最適化して統合しています。
+**Google Photos Backup** は、iOS 版 Google フォトアプリから Google Pixel に偽装して写真や動画をアップロードできる拡張機能（Tweak / 注入用ライブラリ）です。[xob0t/gotohp](https://github.com/xob0t/gotohp) の Go コアを iOS 向けに最適化して統合しています。
 
 脱獄なしで Google フォトアプリ内で動作します（Sideloading / TrollStore / LiveContainer）。
 
@@ -50,35 +50,32 @@
 
 ---
 
-## 📦 配布パッケージと動作環境
+## 📦 配布パッケージ
 
-| 環境 | パッケージ | 動作方式 |
+| ファイル | 入手先 | 用途 |
 | :--- | :--- | :--- |
-| **サイドロード / TrollStore / LiveContainer** | `gotohp-tweak-jailed.deb`<br>`GunshotJailed.dylib` | Google フォトアプリ内蔵で動作（アプリを前面で開いている間にアップロード） |
-
-> [!TIP]
-> このフォークは `GunshotJailed.dylib` を [Releases](https://github.com/caliboycoder/Google-photos-ios/releases)（[GitHub Actions](https://github.com/caliboycoder/Google-photos-ios/actions) でビルド）で公開しています。Sideloadly / TrollStore の手順で使う `gotohp-tweak-jailed.deb` は [上流](https://github.com/tqmane/gunshot/releases) で公開されています。
+| `GooglePhotosBackup.dylib` | [最新リリース](https://github.com/caliboycoder/Google-photos-ios/releases/latest) | Google フォトアプリ内で動作する単体ライブラリ（Cydia Substrate は不要）。アプリを開いている間にアップロードします。 |
 
 ---
 
 ## 🚀 インストール手順
 
 ### サイドロード / TrollStore / LiveContainer（非脱獄）
-詳しい手順は [Jailed 導入ガイド](docs/jailed.md) を参照してください。
 
-- **Sideloadly の場合**:
-  1. 復号（Decrypted）済みの Google フォト IPA を Sideloadly に読み込みます。
-  2. **Advanced Options → Inject dylibs/frameworks** に `gotohp-tweak-jailed.deb` を追加します。
-     ※deb に `CydiaSubstrate.framework` が同梱されているため、Sideloadly 側の **Cydia Substrate** は OFF にしてください。**Substitute** や **Sideload Spoofer** も通常は OFF にします。
-  3. インストールを実行します。
-- **TrollStore / 手動注入の場合**:
-  - IPA に `gotohp-tweak-jailed.deb` を注入（Azule や Sideloadly の Export 機能など）し、TrollStore 等でインストールします。
-- **LiveContainer の場合**:
-  - `GunshotJailed.dylib` を LiveContainer の Tweaks フォルダに取り込んで適用します。
+- **LiveContainer の場合**（このプロジェクトで動作確認している方法）:
+  1. [最新リリース](https://github.com/caliboycoder/Google-photos-ios/releases/latest) から `GooglePhotosBackup.dylib` をダウンロードします。
+  2. Google フォトで使う LiveContainer の Tweaks フォルダに入れます。同じ Tweak の別ファイル（以前の `GunshotJailed.dylib` など）は有効にしないでください。
+  3. LiveContainer から Google フォトを開きます。以降の更新は **Pixel の設定 > アップデート > アップデートを確認** で行い、アプリを開き直すと反映されます。
+- **Sideloadly / TrollStore の場合**（未検証）:
+  - 復号済みの Google フォト IPA に `GooglePhotosBackup.dylib` を注入（Sideloadly では **Advanced Options → Inject dylibs/frameworks**）してインストールします。IPA に注入した場合は自己更新できず、リリースページが開きます。
+
+以前のリリースを `GunshotJailed.dylib` として入れた場合も、アップデート確認はそのファイル名のまま動作します。新しい名前にするには、古いファイルを削除して `GooglePhotosBackup.dylib` を取り込んでください（アカウント、設定、キューは残ります）。
+
+詳しくは [Jailed 導入ガイド](docs/jailed.md) を参照してください。
 
 > [!IMPORTANT]
-> **Google アカウントにログインする前に、Gunshot を注入・有効化してください。**
-> GunshotJailed にはサイドロード時のログインエラーを防ぐ SSO 識別子・Keychain の自動補正機能が含まれています。
+> **Google アカウントにログインする前に、Tweak を注入・有効化してください。**
+> サイドロード時のログインエラーを防ぐ SSO 識別子・Keychain の自動補正機能が含まれています。
 > ログインエラーが発生する場合の回避策については、[Jailed ガイドのトラブルシューティング](docs/jailed.md#issue-68-legacy-login-workaround) を参照してください。
 
 ---
@@ -142,6 +139,6 @@ Google 側の仕様変更やアカウントポリシーの変更により、機�
 
 ## 📄 ライセンス
 
-- **Gunshot**: [GNU General Public License v3.0 or later](LICENSE) (C) 2026 tqmane
+- **このプロジェクト**（[tqmane/gunshot](https://github.com/tqmane/gunshot) ベース）: [GNU General Public License v3.0 or later](LICENSE) (C) 2026 tqmane、このフォークの変更は (C) 2026 caliboycoder（同じライセンス）
 - **同梱 gotohp コア**: [MIT License](GotohpCore/upstream/LICENSE) (C) 2024 xob0t
 - その他サードパーティのライセンス表示は配布物内の `ThirdPartyNotices.txt` をご参照ください。

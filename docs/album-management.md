@@ -93,8 +93,8 @@ or unresolved, to prevent silently orphaning it.
 
 Use the existing **Build and test** GitHub Actions workflow on the feature branch,
 with `release_tag` empty. It runs Go tests, native macOS fixtures, and Theos builds.
-Download the `gotohp-tweak-jailed` artifact. It contains `GunshotJailed.dylib`,
-`gotohp-tweak-jailed.deb`, notices and this guide.
+Download the `GooglePhotosBackup` artifact. It contains `GooglePhotosBackup.dylib`,
+`GooglePhotosBackup.deb`, notices and this guide.
 
 For a local macOS build:
 
@@ -107,11 +107,11 @@ export THEOS="$PWD/.theos-sdk"
 bash scripts/setup-theos.sh
 bash scripts/package.sh jailed
 python3 scripts/verify-package.py jailed
-python3 scripts/verify-ios-minimum.py packages/jailed/GunshotJailed.dylib 16.1
+python3 scripts/verify-ios-minimum.py packages/jailed/GooglePhotosBackup.dylib 16.1
 ```
 
 Follow [the existing Jailed guide](jailed.md) for injection. With Sideloadly, inject
-the `.deb`, leave its separate Cydia Substrate option OFF, and export/install using
+`GooglePhotosBackup.dylib`, leave the Cydia Substrate option OFF, and export/install using
 the existing process. For manual injection, replace the old Gunshot library rather
 than loading two versions. Preserve the Google Photos Bundle ID and existing
 framework dependencies/signing process; install through TrollStore as before.
