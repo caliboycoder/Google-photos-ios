@@ -23,7 +23,9 @@ type fakeSource struct {
 	links   map[string][]backend.GunshotDownloadLink
 	files   map[string]string
 	mu      sync.Mutex
-	got     []string // Links downloaded.
+	got     []string       // Links downloaded.
+	stored  []string       // Contents Google recognises.
+	limited map[string]int // Link: how many more times it is refused.
 }
 
 func (f *fakeSource) List(_ context.Context, each func(backend.GunshotLibraryItem)) error {
@@ -37,10 +39,27 @@ func (f *fakeSource) DownloadLinks(_ context.Context, key string) ([]backend.Gun
 	return f.links[key], nil
 }
 
+// FindByHash knows the files listed in stored.
+func (f *fakeSource) FindByHash(sum []byte) (string, error) {
+	for _, content := range f.stored {
+		if bytes.Equal(digest(content), sum) {
+			return "key", nil
+		}
+	}
+	return "", nil
+}
+
 func (f *fakeSource) Download(_ context.Context, link string, w io.Writer, limit int64, _ func(int64, int64)) (int64, error) {
 	f.mu.Lock()
 	f.got = append(f.got, link)
+	refuse := f.limited[link] > 0
+	if refuse {
+		f.limited[link]--
+	}
 	f.mu.Unlock()
+	if refuse {
+		return 0, &backend.GunshotRateLimitError{Host: "video"}
+	}
 	content, ok := f.files[link]
 	if !ok || int64(len(content)) > limit {
 		return 0, errors.New("download failed")
@@ -393,5 +412,108 @@ func TestInterruptedItemsAreTriedAgain(t *testing.T) {
 	}
 	if err := c.Run(context.Background(), l.Items[:1]); err != nil || failed != 0 || gates != 2 || len(target.uploads) != 1 {
 		t.Fatalf("%v failed %d gates %d uploads %q", err, failed, gates, target.uploads)
+	}
+}
+
+// A listed fingerprint that is not the file's is settled by asking Google, and a
+// download larger than listed is still checked rather than cut off.
+func TestDownloadsGoogleRecognisesAreCopied(t *testing.T) {
+	source := library()
+	source.files["p1"] = jpg + " the stored file, larger than listed"
+	l, _ := Scan(context.Background(), source, "s", func(int) {})
+	target := &fakeTarget{}
+	c := copier(t, source, target)
+	var errs []string
+	c.Report = func(r Result) {
+		if r.Err != nil {
+			errs = append(errs, r.Err.Error())
+		}
+	}
+	if err := c.Run(context.Background(), l.Items[:1]); err != nil || len(errs) != 1 || !strings.Contains(errs[0], "bytes, listed") {
+		t.Fatalf("%v %v", err, errs)
+	}
+	source.stored, errs = []string{source.files["p1"]}, nil
+	if err := c.Run(context.Background(), l.Items[:1]); err != nil || errs != nil || len(target.uploads) != 1 {
+		t.Fatalf("%v %v %q", err, errs, target.uploads)
+	}
+}
+
+// Videos Google refuses for now wait while photos go on, are not failures, and are
+// tried again; a limit that does not lift ends the run with them still pending.
+func TestRateLimitedVideosWait(t *testing.T) {
+	oldWait, oldMax := LimitWait, LimitWaitMax
+	LimitWait, LimitWaitMax = 2*time.Millisecond, 8*time.Millisecond
+	t.Cleanup(func() { LimitWait, LimitWaitMax = oldWait, oldMax })
+	videos := func(refusals int) (*fakeSource, []Item) {
+		source := &fakeSource{files: map[string]string{"p1": jpg}, links: map[string][]backend.GunshotDownloadLink{"p1": {link("1.5.2.6", "p1")}}, limited: map[string]int{}}
+		source.entries = []backend.GunshotLibraryItem{}
+		items := []Item{}
+		for i := range 15 { // More than would stop a run as failures.
+			name := "v" + string(rune('a'+i))
+			source.files[name] = mp4 + name
+			source.links[name] = []backend.GunshotDownloadLink{link("1.5.3.5", name)}
+			source.limited[name] = refusals
+			items = append(items, Item{ID: name, MediaKeys: []string{name}, Name: name + ".mp4", Size: int64(len(mp4) + len(name)), SHA1: digest(mp4 + name), Video: true})
+		}
+		return source, append(items, Item{ID: "photo", MediaKeys: []string{"p1"}, Name: "p.jpg", Size: int64(len(jpg)), SHA1: digest(jpg)})
+	}
+	source, items := videos(1)
+	target := &fakeTarget{}
+	c := copier(t, source, target)
+	c.Parallel = 3
+	failed, limits, lifts := 0, 0, 0
+	c.Report = func(r Result) {
+		if r.Err != nil {
+			failed++
+		}
+	}
+	c.Limit = func(kind string, until time.Time) {
+		if kind != "video" {
+			t.Errorf("limited %s", kind)
+		}
+		if until.IsZero() {
+			lifts++
+		} else {
+			limits++
+		}
+	}
+	if err := c.Run(context.Background(), items); err != nil {
+		t.Fatal(err)
+	}
+	if failed != 0 || len(target.uploads) != 16 || limits == 0 || lifts == 0 || len(c.Pending(items)) != 0 {
+		t.Fatalf("failed %d uploads %d limits %d lifts %d pending %d", failed, len(target.uploads), limits, lifts, len(c.Pending(items)))
+	}
+	// The limit stays: the photo is copied and the videos are left for later.
+	source, items = videos(1000)
+	c = copier(t, source, &fakeTarget{})
+	reported := 0
+	c.Report = func(Result) { reported++ }
+	var left *LimitedError
+	if err := c.Run(context.Background(), items); !errors.As(err, &left) || left.Left != 15 || reported != 1 || len(c.Pending(items)) != 15 {
+		t.Fatalf("%v, reported %d", err, reported)
+	}
+	// Stopping during a wait ends the run at once.
+	LimitWait, LimitWaitMax = time.Hour, time.Hour
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	c = copier(t, source, &fakeTarget{})
+	if err := c.Run(ctx, items[:2]); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+}
+
+// A Live Photo whose still is larger than the whole listed item is reported, not copied
+// without its video.
+func TestLivePhotoVideoIsNeverDropped(t *testing.T) {
+	source := library()
+	source.files["still"] = jpg + strings.Repeat("x", 100)
+	source.stored = []string{source.files["still"]}
+	l, _ := Scan(context.Background(), source, "s", func(int) {})
+	target := &fakeTarget{}
+	c := copier(t, source, target)
+	var got error
+	c.Report = func(r Result) { got = r.Err }
+	if err := c.Run(context.Background(), l.Items[1:2]); err != nil || got == nil || !strings.Contains(got.Error(), "incomplete") || len(target.uploads) != 0 {
+		t.Fatalf("%v %v %q", err, got, target.uploads)
 	}
 }

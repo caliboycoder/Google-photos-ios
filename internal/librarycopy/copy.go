@@ -27,6 +27,8 @@ type Source interface {
 	List(context.Context, func(backend.GunshotLibraryItem)) error
 	DownloadLinks(context.Context, string) ([]backend.GunshotDownloadLink, error)
 	Download(context.Context, string, io.Writer, int64, func(int64, int64)) (int64, error)
+	// FindByHash returns the media key of the source's item with exactly these bytes.
+	FindByHash([]byte) (string, error)
 }
 
 // Target is an account that receives copies.
@@ -79,6 +81,78 @@ type Copier struct {
 	// item; interrupted reports that the item was cut off, so it is tried again and does
 	// not count as a failure.
 	Gate func(context.Context) (item context.Context, interrupted func() bool, done func())
+	// Limit, when set, is told that Google limits downloads of a kind ("video", "Live
+	// Photo" or "photo") until a time; the zero time says the limit lifted.
+	Limit func(kind string, until time.Time)
+
+	mu     sync.Mutex
+	paused map[string]time.Time
+	steps  map[string]int
+}
+
+// Variables so that tests do not wait.
+var (
+	LimitWait    = 5 * time.Minute // Doubled each time, up to LimitWaitMax.
+	LimitWaitMax = time.Hour
+	// limitTries is how many waits in a row may end in another refusal, once nothing
+	// else is left to copy, before the run ends.
+	limitTries = 6
+)
+
+// LimitedError: Google still limited downloads, so some items were not tried.
+type LimitedError struct{ Left int }
+
+func (e *LimitedError) Error() string {
+	return fmt.Sprintf("%d items were not copied because Google is limiting their download; run again later", e.Left)
+}
+
+func kindOf(item Item) string {
+	switch {
+	case item.Video:
+		return "video"
+	case item.Motion:
+		return "Live Photo"
+	}
+	return "photo"
+}
+
+func (c *Copier) pausedUntil(kind string) time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.paused[kind]
+}
+
+// pause holds back a kind of item after Google refused one.
+func (c *Copier) pause(kind string, retryAfter time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.paused == nil {
+		c.paused, c.steps = map[string]time.Time{}, map[string]int{}
+	}
+	if time.Now().Before(c.paused[kind]) {
+		return // Another item was refused just before.
+	}
+	wait := LimitWait << min(c.steps[kind], 10)
+	wait = max(min(wait, LimitWaitMax), retryAfter)
+	c.steps[kind]++
+	c.paused[kind] = time.Now().Add(wait)
+	if c.Limit != nil {
+		c.Limit(kind, c.paused[kind])
+	}
+}
+
+// lifted notes that a download of this kind worked again.
+func (c *Copier) lifted(kind string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.steps[kind] == 0 {
+		return
+	}
+	c.steps[kind] = 0
+	delete(c.paused, kind)
+	if c.Limit != nil {
+		c.Limit(kind, time.Time{})
+	}
 }
 
 func (c *Copier) gated(ctx context.Context, item Item) Result {
@@ -110,6 +184,8 @@ func (c *Copier) Pending(items []Item) []Item {
 var errStopped = errors.New("stopped after too many failures in a row")
 
 // Run copies items and returns when they are done, ctx ends, or too many fail in a row.
+// Items Google refuses to send for now are set aside while the others go on, and tried
+// again later; that is not a failure.
 func (c *Copier) Run(ctx context.Context, items []Item) error {
 	if err := os.RemoveAll(c.Work); err != nil {
 		return err
@@ -120,30 +196,48 @@ func (c *Copier) Run(ctx context.Context, items []Item) error {
 	defer os.RemoveAll(c.Work)
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	queue := make(chan Item)
-	var mu sync.Mutex
+	var mu sync.Mutex // Guards failures, aside and calls to Report.
 	failures := 0
+	var aside []Item
+	// attempt copies one item; false when Google refused it for now.
+	attempt := func(item Item) bool {
+		result := c.gated(ctx, item)
+		if ctx.Err() != nil && result.Err != nil {
+			return true // Stopping: not a failure of this item.
+		}
+		var limited *backend.GunshotRateLimitError
+		if errors.As(result.Err, &limited) {
+			c.pause(kindOf(item), limited.RetryAfter)
+			return false
+		}
+		if result.Err == nil && result.Bytes > 0 {
+			c.lifted(kindOf(item))
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if result.Err != nil {
+			failures++
+		} else {
+			failures = 0
+		}
+		c.Report(result)
+		if failures >= FailureLimit {
+			cancel(errStopped)
+		}
+		return true
+	}
+	queue := make(chan Item)
 	var wg sync.WaitGroup
 	for range max(c.Parallel, 1) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for item := range queue {
-				result := c.gated(ctx, item)
-				if ctx.Err() != nil && result.Err != nil {
-					continue // Stopping: not a failure of this item.
+				if time.Now().Before(c.pausedUntil(kindOf(item))) || !attempt(item) {
+					mu.Lock()
+					aside = append(aside, item)
+					mu.Unlock()
 				}
-				mu.Lock()
-				if result.Err != nil {
-					failures++
-				} else {
-					failures = 0
-				}
-				c.Report(result)
-				if failures >= FailureLimit {
-					cancel(errStopped)
-				}
-				mu.Unlock()
 			}
 		}()
 	}
@@ -157,6 +251,26 @@ feed:
 	}
 	close(queue)
 	wg.Wait()
+	// What was set aside, one at a time, the kind that may be tried soonest first.
+	for refused := 0; len(aside) > 0 && ctx.Err() == nil; {
+		next := 0
+		for i, item := range aside {
+			if c.pausedUntil(kindOf(item)).Before(c.pausedUntil(kindOf(aside[next]))) {
+				next = i
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-time.After(time.Until(c.pausedUntil(kindOf(aside[next])))):
+		}
+		if attempt(aside[next]) {
+			aside = slices.Delete(aside, next, next+1)
+			refused = 0
+		} else if refused++; refused >= limitTries {
+			return &LimitedError{len(aside)}
+		}
+	}
 	return context.Cause(ctx)
 }
 
@@ -164,7 +278,8 @@ feed:
 func retry(ctx context.Context, f func() error) error {
 	for attempt := 1; ; attempt++ {
 		err := f()
-		if err == nil || attempt >= maxAttempts || ctx.Err() != nil {
+		var limited *backend.GunshotRateLimitError
+		if err == nil || attempt >= maxAttempts || ctx.Err() != nil || errors.As(err, &limited) {
 			return err
 		}
 		select {
@@ -402,15 +517,36 @@ func extensionOf(path string) string {
 	return ""
 }
 
+// original reports whether a download is a stored file of the source, unchanged: its
+// fingerprint is the listed one, or Google says it holds exactly these bytes (for some
+// items the listed fingerprint is of something else). Without a listed fingerprint the
+// size must agree.
+func (c *Copier) original(item Item, sum []byte, size int64) bool {
+	if item.SHA1 != nil && bytes.Equal(sum, item.SHA1) {
+		return true
+	}
+	if item.SHA1 == nil && size == item.Size {
+		return true
+	}
+	key, err := c.Source.FindByHash(sum)
+	return err == nil && key != ""
+}
+
 // fetch downloads the item's original: one file, or a Live Photo's still and video.
 func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, int64, error) {
 	problem := errors.New("Google gave no download address")
 	limit := int64(20) << 30
+	// The listed size can be that of a smaller stored version than the download; the
+	// file is checked afterwards, this only stops a runaway one.
 	if item.Size > 0 {
-		limit = item.Size + item.Size/10 + 1<<20
+		limit = max(item.Size*4, item.Size+500<<20)
 	}
 	for _, key := range item.MediaKeys {
 		links, err := c.Source.DownloadLinks(ctx, key)
+		var limited *backend.GunshotRateLimitError
+		if errors.As(err, &limited) {
+			return nil, 0, err // Asking again only adds to it.
+		}
 		if err != nil {
 			problem = err
 			continue
@@ -424,16 +560,18 @@ func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, in
 			}
 			tried++
 			n, sum, err := c.save(ctx, link.URL, part, limit)
+			if errors.As(err, &limited) {
+				return nil, 0, err
+			}
 			if err != nil {
 				problem = err
 				continue
 			}
-			// Only the original is copied: its fingerprint, or without one its size.
-			if (item.SHA1 != nil && bytes.Equal(sum, item.SHA1)) || (item.SHA1 == nil && n == item.Size) {
+			if c.original(item, sum, n) {
 				size, found = n, true
 				break
 			}
-			problem = errors.New("the download is not the original file")
+			problem = fmt.Errorf("the download is not the original file (got %d bytes, listed %d)", n, item.Size)
 		}
 		if !found {
 			continue
@@ -446,8 +584,9 @@ func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, in
 		if err := os.Rename(part, path); err != nil {
 			return nil, 0, err
 		}
-		// A still smaller than the listed item has its video in a second file.
-		if item.Video || item.Size <= size {
+		// A still smaller than the listed item has its video in a second file; one of
+		// exactly that size holds it inside. A Live Photo is never copied without it.
+		if item.Video || size == item.Size || (!item.Motion && size > item.Size) {
 			return []string{path}, size, nil
 		}
 		index := slices.IndexFunc(links, func(l backend.GunshotDownloadLink) bool { return l.Field == liveVideo })
@@ -460,13 +599,16 @@ func (c *Copier) fetch(ctx context.Context, item Item, dir string) ([]string, in
 		}
 		video := filepath.Join(dir, "video")
 		n, _, err := c.save(ctx, links[index].URL, video, limit)
+		if errors.As(err, &limited) {
+			return nil, 0, err
+		}
 		if err != nil {
 			problem = err
 			continue
 		}
 		// The video has no listed fingerprint; the two sizes must add up.
 		if size+n != item.Size {
-			problem = errors.New("the Live Photo's video is incomplete")
+			problem = fmt.Errorf("the Live Photo's video is incomplete (photo %d + video %d bytes, listed %d)", size, n, item.Size)
 			continue
 		}
 		// The upload pairs a still only with a .mov.

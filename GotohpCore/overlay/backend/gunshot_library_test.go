@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -140,6 +141,9 @@ func TestLibraryDownload(t *testing.T) {
 				return
 			}
 			w.Write([]byte("original"))
+		case "/limited":
+			w.Header().Set("Retry-After", "120")
+			w.WriteHeader(http.StatusTooManyRequests)
 		case "/away":
 			http.Redirect(w, r, "http://example.com/", http.StatusFound)
 		default:
@@ -161,6 +165,11 @@ func TestLibraryDownload(t *testing.T) {
 	n, err := library.Download(context.Background(), links[0].URL, &out, 100, func(int64, int64) {})
 	if err != nil || n != 8 || out.String() != "original" {
 		t.Fatalf("%d %v %q", n, err, out.String())
+	}
+	var limited *GunshotRateLimitError
+	if _, err := library.Download(context.Background(), base+"/limited", io.Discard, 100, func(int64, int64) {}); !errors.As(err, &limited) ||
+		limited.RetryAfter != 2*time.Minute || limited.Host != "127.0.0.1" {
+		t.Fatalf("rate limit: %v", err)
 	}
 	for _, link := range []string{base + "/away", base + "/gone", "https://example.com/x", "file:///etc/hosts"} {
 		if _, err := library.Download(context.Background(), link, io.Discard, 100, func(int64, int64) {}); err == nil {

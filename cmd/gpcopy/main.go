@@ -393,11 +393,24 @@ func (t *tool) copy() error {
 			fmt.Printf("  %s downloaded, about %s left\n", gigabytes(bytes), left.Round(time.Minute))
 		}
 	}
+	copier.Limit = func(kind string, until time.Time) {
+		if until.IsZero() {
+			fmt.Printf("  Google allows %s downloads again.\n", kind)
+			return
+		}
+		fmt.Printf("  Google is limiting %s downloads. They wait until %s and then are tried again; other files go on.\n",
+			kind, until.Format("15:04"))
+	}
 	err = copier.Run(ctx, pending)
 	fmt.Printf("\n%d copied, %d already there, %d failed, %d not tried. %s downloaded in %s.\n",
 		copied, had, failed, count-finished, gigabytes(bytes), time.Since(started).Round(time.Second))
 	if failed > 0 {
 		fmt.Println("Failures are listed in", t.path("failures.txt"), "and are tried again next time.")
+	}
+	var later *librarycopy.LimitedError
+	if errors.As(err, &later) {
+		fmt.Printf("Google is still limiting downloads, so %d files are left. Run 5 again in some hours.\n", later.Left)
+		return nil
 	}
 	if errors.Is(err, context.Canceled) {
 		fmt.Println("Stopped.")

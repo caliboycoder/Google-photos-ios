@@ -595,5 +595,7 @@
   "Oldest first": "Cũ nhất trước",
   "Newest first": "Mới nhất trước",
   "For photos that are not on this iPhone, for example in another account: copies that account's library to the accounts above.": "Dành cho ảnh không có trên iPhone này, ví dụ ở tài khoản khác: sao chép thư viện của tài khoản đó sang các tài khoản bên trên.",
-  "This is the account the library is copied from. Remove it there to let it receive copies.": "Đây là tài khoản nguồn đang được sao chép. Hãy xóa nó ở đó để nó có thể nhận bản sao."
+  "This is the account the library is copied from. Remove it there to let it receive copies.": "Đây là tài khoản nguồn đang được sao chép. Hãy xóa nó ở đó để nó có thể nhận bản sao.",
+  "Google is limiting some downloads. They wait and are tried again; other files go on.": "Google đang giới hạn một số lượt tải về. Các tệp đó sẽ chờ rồi được thử lại; các tệp khác vẫn tiếp tục.",
+  "Google is still limiting downloads: %lu files are left. Copy again in some hours.": "Google vẫn đang giới hạn tải về: còn lại %lu tệp. Hãy sao chép lại sau vài giờ."
 }

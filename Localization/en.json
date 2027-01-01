@@ -595,5 +595,7 @@
   "Oldest first": "Oldest first",
   "Newest first": "Newest first",
   "For photos that are not on this iPhone, for example in another account: copies that account's library to the accounts above.": "For photos that are not on this iPhone, for example in another account: copies that account's library to the accounts above.",
-  "This is the account the library is copied from. Remove it there to let it receive copies.": "This is the account the library is copied from. Remove it there to let it receive copies."
+  "This is the account the library is copied from. Remove it there to let it receive copies.": "This is the account the library is copied from. Remove it there to let it receive copies.",
+  "Google is limiting some downloads. They wait and are tried again; other files go on.": "Google is limiting some downloads. They wait and are tried again; other files go on.",
+  "Google is still limiting downloads: %lu files are left. Copy again in some hours.": "Google is still limiting downloads: %lu files are left. Copy again in some hours."
 }

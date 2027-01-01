@@ -47,6 +47,9 @@ type libraryRun struct {
 	waiting                              bool
 	// Why the last run ended early, and the last failed item.
 	problem, lastFailure string
+	// Google limits downloads at the moment; postponed items were left because of it.
+	limited   bool
+	postponed int
 	// The photo list of the source account and each account's record of what it has, read
 	// from their files once.
 	list    *librarycopy.Library
@@ -207,6 +210,7 @@ func (e *Engine) startLibrary(mode string, targets []string, total int, f func(c
 	l.mode, l.cancel, l.targets, l.total = mode, cancel, targets, total
 	l.listed, l.finished, l.copied, l.had, l.failed, l.bytes = 0, 0, 0, 0, 0, 0
 	l.waiting, l.problem, l.lastFailure = false, "", ""
+	l.limited, l.postponed = false, 0
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
@@ -214,10 +218,13 @@ func (e *Engine) startLibrary(mode string, targets []string, total int, f func(c
 		err := f(ctx)
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		if err != nil && !errors.Is(err, context.Canceled) {
+		var later *librarycopy.LimitedError
+		if errors.As(err, &later) {
+			l.postponed = later.Left
+		} else if err != nil && !errors.Is(err, context.Canceled) {
 			l.problem = short(err.Error(), 300)
 		}
-		l.mode, l.cancel, l.targets, l.waiting = "", nil, nil, false
+		l.mode, l.cancel, l.targets, l.waiting, l.limited = "", nil, nil, false, false
 	}()
 	return nil
 }
@@ -401,6 +408,11 @@ func (e *Engine) libraryCopy(r Request) error {
 			l.had++
 		}
 	}
+	copier.Limit = func(_ string, until time.Time) {
+		e.lib.mu.Lock()
+		defer e.lib.mu.Unlock()
+		e.lib.limited = !until.IsZero()
+	}
 	return e.startLibrary("copy", names, len(pending), func(ctx context.Context) error {
 		return copier.Run(ctx, pending)
 	})
@@ -444,5 +456,6 @@ func (e *Engine) libraryStatus() map[string]any {
 	status["mode"], status["listed"], status["waiting"] = l.mode, l.listed, l.waiting
 	status["total"], status["finished"], status["copied"], status["had"], status["failed"] = l.total, l.finished, l.copied, l.had, l.failed
 	status["bytes"], status["problem"], status["lastFailure"] = l.bytes, l.problem, l.lastFailure
+	status["limited"], status["postponed"] = l.limited, l.postponed
 	return status
 }

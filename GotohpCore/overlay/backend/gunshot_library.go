@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -61,6 +62,32 @@ type GunshotLibraryItem struct {
 	Original     bool  // Stored in original quality.
 	QuotaBytes   int64 // Storage the account is charged for it.
 	NonCanonical bool
+}
+
+// GunshotRateLimitError: Google refused the request for now because there were too many
+// (HTTP 429). It is not a fault of the item.
+type GunshotRateLimitError struct {
+	Host       string
+	RetryAfter time.Duration // Zero when Google names no time.
+}
+
+func (e *GunshotRateLimitError) Error() string {
+	text := "Google is limiting downloads (429 from " + e.Host + ")"
+	if e.RetryAfter > 0 {
+		text += ", try again in " + e.RetryAfter.Round(time.Second).String()
+	}
+	return text
+}
+
+func rateLimit(resp *http.Response) error {
+	e := &GunshotRateLimitError{Host: resp.Request.URL.Hostname()}
+	value := resp.Header.Get("Retry-After")
+	if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
+		e.RetryAfter = time.Duration(seconds) * time.Second
+	} else if at, err := http.ParseTime(value); err == nil && time.Until(at) > 0 {
+		e.RetryAfter = time.Until(at)
+	}
+	return e
 }
 
 // GunshotDownloadLink is one address in the reply about an item's download.
@@ -275,6 +302,9 @@ func (l *GunshotLibrary) post(ctx context.Context, endpoint string, body []byte)
 			return nil, fmt.Errorf("request failed: %w", err)
 		}
 		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return nil, rateLimit(resp)
+		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			return nil, fmt.Errorf("request failed with status %d", resp.StatusCode)
 		}
@@ -486,6 +516,9 @@ func (l *GunshotLibrary) Download(ctx context.Context, link string, w io.Writer,
 			continue
 		}
 		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return 0, rateLimit(resp)
+		}
 		if resp.StatusCode != http.StatusOK {
 			return 0, fmt.Errorf("download failed with status %d", resp.StatusCode)
 		}

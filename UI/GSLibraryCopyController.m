@@ -165,11 +165,19 @@ static const NSInteger GSFromSection = 0, GSToSection = 1, GSRunSection = 2;
                                                     finished, total, GSLibraryBytes(s[@"bytes"])]];
         if ([s[@"waiting"] boolValue])
             [lines addObject:GSL(@"Waiting for the upload conditions.")];
+        if ([s[@"limited"] boolValue])
+            [lines addObject:GSL(@"Google is limiting some downloads. They wait and are tried "
+                                 @"again; other files go on.")];
     } else if (!self.mode.length && finished) {
         [lines addObject:[NSString stringWithFormat:GSL(@"Last run: %lu copied, %lu already "
                                                         @"there, %lu failed of %lu."),
                                                     copied, had, failed, total]];
     }
+    if ([s[@"postponed"] unsignedLongValue])
+        [lines addObject:[NSString stringWithFormat:GSL(@"Google is still limiting downloads: %lu "
+                                                        @"files are left. Copy again in some "
+                                                        @"hours."),
+                                                    [s[@"postponed"] unsignedLongValue]]];
     if (failed && [s[@"lastFailure"] length])
         [lines addObject:s[@"lastFailure"]];
     if ([s[@"problem"] length])

@@ -38,6 +38,8 @@ func (f *fakePhotos) DownloadLinks(_ context.Context, key string) ([]backend.Gun
 	return []backend.GunshotDownloadLink{{Field: "1.5.2.6", URL: key}}, nil
 }
 
+func (f *fakePhotos) FindByHash([]byte) (string, error) { return "", nil }
+
 func (f *fakePhotos) Download(ctx context.Context, link string, w io.Writer, _ int64, _ func(int64, int64)) (int64, error) {
 	if f.hold != nil {
 		select {
